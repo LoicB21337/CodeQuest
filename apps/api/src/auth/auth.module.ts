@@ -33,6 +33,7 @@ import { PermissionsGuard } from './permissions.guard';
     EMAIL_SENDER,
     PasswordHasher,
     PermissionsGuard,
+    IdempotencyService,
   ],
 })
 export class AuthModule {}

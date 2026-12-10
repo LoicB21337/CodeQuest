@@ -4,6 +4,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
 import { PasswordHasher } from '../auth/password-hasher';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -151,7 +152,11 @@ export class UsersService {
   ): Promise<{ deletionScheduledAt: Date }> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { passwordHash: true, deletionScheduledAt: true },
+      select: {
+        passwordHash: true,
+        deletionScheduledAt: true,
+        playerId: true,
+      },
     });
     if (!user || !(await this.passwords.verify(user.passwordHash, password))) {
       throw new UnauthorizedException();
@@ -175,16 +180,61 @@ export class UsersService {
         where: { userId, consumedAt: null },
         data: { consumedAt: now },
       }),
+      this.prisma.playerBestScore.updateMany({
+        where: { userId: user.playerId },
+        data: {
+          username: 'Joueur supprimé',
+          identityHidden: true,
+        },
+      }),
     ]);
 
     return { deletionScheduledAt };
   }
 
   async purgeDueAccounts(): Promise<number> {
-    const result = await this.prisma.user.deleteMany({
+    const dueUsers = await this.prisma.user.findMany({
       where: { deletionScheduledAt: { lte: new Date() } },
+      select: { id: true, playerId: true },
     });
-    return result.count;
+    let purged = 0;
+    for (const user of dueUsers) {
+      const opaquePlayerId = randomUUID();
+      const opaqueIdentity = randomUUID();
+      await this.prisma.$transaction(async (transaction) => {
+        await transaction.playerBestScore.updateMany({
+          where: { userId: user.playerId },
+          data: {
+            userId: opaquePlayerId,
+            username: 'Joueur supprimé',
+            identityHidden: true,
+          },
+        });
+        await transaction.submission.deleteMany({ where: { userId: user.id } });
+        await transaction.session.deleteMany({ where: { userId: user.id } });
+        await transaction.authToken.deleteMany({ where: { userId: user.id } });
+        await transaction.userRole.deleteMany({ where: { userId: user.id } });
+        await transaction.loginThrottle.deleteMany({
+          where: { userId: user.id },
+        });
+        await transaction.user.update({
+          where: { id: user.id },
+          data: {
+            playerId: opaquePlayerId,
+            email: `deleted-${opaqueIdentity}@anonym.invalid`,
+            username: 'Joueur supprimé',
+            usernameNormalized: `deleted_${opaqueIdentity}`,
+            displayName: null,
+            passwordHash: `deleted-${randomUUID()}`,
+            status: 'suspended',
+            deletionRequestedAt: new Date(),
+            deletionScheduledAt: null,
+          },
+        });
+      });
+      purged += 1;
+    }
+    return purged;
   }
 
   async listUsers(cursor: string | undefined, limit: number) {
@@ -206,7 +256,7 @@ export class UsersService {
     const items = hasMore ? users.slice(0, limit) : users;
     return {
       items,
-      nextCursor: hasMore ? items.at(-1)?.id ?? null : null,
+      nextCursor: hasMore ? (items.at(-1)?.id ?? null) : null,
     };
   }
 }

@@ -20,6 +20,7 @@ enum AuthTokenPurpose {
 
 model User {
   id                  String          @id @default(uuid()) @db.Uuid
+  playerId            String          @unique @default(uuid()) @map("player_id") @db.Uuid
   email               String          @unique @db.VarChar(254)
   username            String          @db.VarChar(20)
   usernameNormalized  String          @unique @map("username_normalized") @db.VarChar(80)
@@ -35,6 +36,7 @@ model User {
   authTokens          AuthToken[]
   roles               UserRole[]
   loginThrottles      LoginThrottle[]
+  submissions         Submission[]
 
   @@map("users")
 }
@@ -150,4 +152,99 @@ model RolePermission {
   @@id([roleId, permissionId])
   @@index([permissionId])
   @@map("role_permissions")
+}
+
+enum ChallengeStatus {
+  draft
+  published
+  archived
+}
+
+model Theme {
+  id          String      @id @default(uuid()) @db.Uuid
+  name        String      @db.VarChar(100)
+  slug        String      @unique @db.VarChar(120)
+  description String      @default("") @db.VarChar(2000)
+  status      ChallengeStatus @default(draft)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  challenges  Challenge[]
+
+  @@map("themes")
+}
+
+model Challenge {
+  id                String          @id @default(uuid()) @db.Uuid
+  themeId           String          @map("theme_id") @db.Uuid
+  version           Int             @default(1)
+  slug              String          @db.VarChar(120)
+  title             String          @db.VarChar(160)
+  statement         String          @db.VarChar(10000)
+  difficulty        Int
+  basePoints        Int             @map("base_points")
+  perfMax           Int             @map("perf_max")
+  optimalCpuMs      Int             @map("optimal_cpu_ms")
+  maxCpuMs          Int             @map("max_cpu_ms")
+  languages         Json
+  limits            Json
+  visibleTests      Json            @map("visible_tests")
+  hiddenTestsCiphertext Bytes       @map("hidden_tests_ciphertext")
+  hiddenTestsIv     Bytes           @map("hidden_tests_iv")
+  hiddenTestsTag    Bytes           @map("hidden_tests_tag")
+  status            ChallengeStatus @default(draft)
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  theme             Theme           @relation(fields: [themeId], references: [id], onDelete: Restrict)
+  submissions       Submission[]
+  bestScores        PlayerBestScore[]
+
+  @@unique([themeId, slug, version])
+  @@index([status, createdAt])
+  @@map("challenges")
+}
+
+enum SubmissionStatus {
+  passed
+  failed
+  runner_error
+}
+
+model Submission {
+  id                   String           @id @default(uuid()) @db.Uuid
+  userId               String           @map("user_id") @db.Uuid
+  challengeId          String           @map("challenge_id") @db.Uuid
+  challengeVersion     Int              @map("challenge_version")
+  language             String           @db.VarChar(40)
+  sourceCiphertext     Bytes            @map("source_ciphertext")
+  sourceIv             Bytes            @map("source_iv")
+  sourceTag            Bytes            @map("source_tag")
+  idempotencyKeyHash   Bytes            @map("idempotency_key_hash")
+  status               SubmissionStatus
+  testsPassed          Int              @map("tests_passed")
+  totalTests           Int              @map("total_tests")
+  score                Int              @default(0)
+  cpuTimeMs            Int?             @map("cpu_time_ms")
+  createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  user                 User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenge            Challenge        @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, challengeId, idempotencyKeyHash])
+  @@index([challengeId, status, createdAt])
+  @@index([userId, score])
+  @@map("submissions")
+}
+
+model PlayerBestScore {
+  userId      String    @map("user_id") @db.Uuid
+  challengeId String    @map("challenge_id") @db.Uuid
+  score       Int
+  submissionId String   @map("submission_id") @db.Uuid
+  username    String    @default("Joueur supprimé") @db.VarChar(20)
+  identityHidden Boolean @default(true) @map("identity_hidden")
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@id([userId, challengeId])
+  @@index([score])
+  @@map("player_best_scores")
 }

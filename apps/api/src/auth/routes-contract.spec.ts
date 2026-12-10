@@ -7,6 +7,7 @@ import { AppController } from '../app.controller';
 import { AuthController } from './auth.controller';
 import { UsersController } from '../users/users.controller';
 import { parse } from 'yaml';
+import { ChallengesController } from '../challenges/challenges.controller';
 
 const methodNames: Record<number, string> = {
   [RequestMethod.GET]: 'get',
@@ -43,6 +44,7 @@ describe('OpenAPI route coverage', () => {
       AuthController,
       UsersController,
       AppController,
+      ChallengesController,
     ]) {
       const prefixes = Reflect.getMetadata(PATH_METADATA, controller) as
         | string
