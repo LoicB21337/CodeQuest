@@ -28,3 +28,13 @@ the ±5% tolerance is applied to the optimal and maximum bounds:
 effectiveOptimal)` clamped to `[0,1]`. Values at or below the optimal bound
 receive the full performance bonus; values at or above the maximum bound
 receive zero performance bonus. If any test fails, the score is 0.
+
+## Account deletion and score retention
+
+When deletion is requested, leaderboard names immediately become
+`Joueur supprimé` and score rows remain linked to an opaque player ID rather
+than an account UUID. After the 30-day grace period, the scheduled purge
+anonymizes the account identity, revokes credentials and sessions, removes
+submission/source data, and rekeys preserved best-score rows to a fresh opaque
+player ID. The purge uses a database transaction and never deletes score history
+through a user foreign-key cascade.

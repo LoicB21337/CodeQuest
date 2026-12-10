@@ -10,6 +10,7 @@ describe('UsersService', () => {
         findUnique: jest.fn().mockResolvedValue({
           passwordHash: '$argon2id$hash',
           deletionScheduledAt: null,
+          playerId: '770e8400-e29b-41d4-a716-446655440000',
         }),
         update: jest.fn().mockResolvedValue({}),
       },
@@ -17,6 +18,9 @@ describe('UsersService', () => {
         updateMany: jest.fn().mockResolvedValue({ count: 2 }),
       },
       authToken: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      playerBestScore: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       $transaction: jest.fn((operations: Promise<unknown>[]) =>
@@ -76,6 +80,49 @@ describe('UsersService', () => {
         'wrong password',
       ),
     ).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+
+  it('purges identity and submissions while rekeying preserved scores to an opaque player', async () => {
+    const tx = {
+      playerBestScore: { updateMany: jest.fn().mockResolvedValue({ count: 2 }) },
+      submission: { deleteMany: jest.fn().mockResolvedValue({ count: 3 }) },
+      session: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      authToken: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      userRole: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      loginThrottle: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      user: { update: jest.fn().mockResolvedValue({}) },
+    };
+    const prisma = {
+      user: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: '550e8400-e29b-41d4-a716-446655440000',
+            playerId: '770e8400-e29b-41d4-a716-446655440000',
+          },
+        ]),
+      },
+      $transaction: jest.fn((callback: (value: typeof tx) => Promise<unknown>) =>
+        callback(tx),
+      ),
+    };
+    const users = new UsersService(
+      prisma as unknown as PrismaService,
+      {} as PasswordHasher,
+    );
+    await expect(users.purgeDueAccounts()).resolves.toBe(1);
+    expect(tx.submission.deleteMany).toHaveBeenCalledWith({
+      where: { userId: '550e8400-e29b-41d4-a716-446655440000' },
+    });
+    expect(tx.playerBestScore.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: '770e8400-e29b-41d4-a716-446655440000' },
+        data: expect.objectContaining({
+          userId: expect.any(String),
+          username: 'Joueur supprimé',
+          identityHidden: true,
+        }),
+      }),
+    );
   });
 
   it('exports account data without password hashes or token fingerprints', async () => {

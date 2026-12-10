@@ -20,6 +20,7 @@ enum AuthTokenPurpose {
 
 model User {
   id                  String          @id @default(uuid()) @db.Uuid
+  playerId            String          @unique @default(uuid()) @map("player_id") @db.Uuid
   email               String          @unique @db.VarChar(254)
   username            String          @db.VarChar(20)
   usernameNormalized  String          @unique @map("username_normalized") @db.VarChar(80)
@@ -36,7 +37,6 @@ model User {
   roles               UserRole[]
   loginThrottles      LoginThrottle[]
   submissions         Submission[]
-  bestScores          PlayerBestScore[]
 
   @@map("users")
 }
@@ -239,8 +239,9 @@ model PlayerBestScore {
   challengeId String    @map("challenge_id") @db.Uuid
   score       Int
   submissionId String   @map("submission_id") @db.Uuid
+  username    String    @default("Joueur supprimé") @db.VarChar(20)
+  identityHidden Boolean @default(true) @map("identity_hidden")
   updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
 
   @@id([userId, challengeId])
