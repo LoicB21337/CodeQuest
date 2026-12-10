@@ -648,6 +648,196 @@ a:focus-visible {
   gap: 1rem;
 }
 
+.phase-one__content {
+  display: grid;
+  gap: 1.2rem;
+}
+
+.journey-nav,
+.theme-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.journey-nav {
+  margin-bottom: 1.25rem;
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.journey-nav button,
+.theme-list button {
+  min-height: 42px;
+  padding: 0.55rem 0.8rem;
+  color: var(--color-muted);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.journey-nav button[aria-pressed='true'],
+.theme-list button[aria-pressed='true'] {
+  color: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+.phase-one .mission-card {
+  min-height: 225px;
+}
+
+.phase-one .mission-card h3 {
+  margin-top: 1.5rem;
+}
+
+.phase-one .mission-card p {
+  margin-top: 0.7rem;
+}
+
+.challenge-detail,
+.leaderboard-panel,
+.admin-panel {
+  padding: clamp(1rem, 3vw, 1.5rem);
+}
+
+.challenge-detail {
+  margin-top: 1.2rem;
+}
+
+.challenge-detail h3 {
+  margin: 0.45rem 0 0.8rem;
+  font-size: 1.5rem;
+}
+
+.challenge-statement {
+  max-width: 75ch;
+  color: var(--color-text);
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+
+.solution-form {
+  max-width: 760px;
+  margin-top: 1.2rem;
+}
+
+.account-form select,
+.account-form textarea {
+  width: 100%;
+  min-height: 46px;
+  padding: 0.7rem 0.8rem;
+  color: var(--color-text);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 3px;
+  font: inherit;
+}
+
+.account-form textarea {
+  resize: vertical;
+  font-family: 'Courier New', monospace;
+  line-height: 1.5;
+}
+
+.account-form select:focus-visible,
+.account-form textarea:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+  border-color: var(--color-focus);
+}
+
+.submission-result {
+  margin-top: 1.2rem;
+  padding: 1rem;
+  border: 1px solid var(--color-accent);
+  border-radius: 3px;
+}
+
+.submission-result h4 {
+  margin: 0 0 0.6rem;
+  color: var(--color-accent);
+}
+
+.submission-result p {
+  margin: 0.35rem 0;
+}
+
+.leaderboard-panel {
+  scroll-margin-top: 1rem;
+}
+
+.leaderboard-panel h3,
+.admin-panel h3 {
+  margin-top: 0;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.table-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.table-scroll caption {
+  padding-bottom: 0.75rem;
+  color: var(--color-muted);
+  text-align: left;
+}
+
+.table-scroll th,
+.table-scroll td {
+  padding: 0.8rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.table-scroll th {
+  color: var(--color-accent);
+}
+
+.admin-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 1rem;
+}
+
+.admin-panel .account-form {
+  margin-top: 1rem;
+}
+
+.admin-list {
+  display: grid;
+  gap: 0.55rem;
+  margin: 1.2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.admin-list li > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.admin-list .text-button {
+  padding: 0.4rem;
+  color: var(--color-accent);
+}
+
 .panel {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
@@ -788,6 +978,10 @@ a:focus-visible {
   }
 
   .account-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-grid {
     grid-template-columns: 1fr;
   }
 

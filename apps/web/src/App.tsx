@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { getAppMessage } from './app-message';
 import { api, type SessionRecord, type User } from './api';
 import { ButtonLink, Panel, ThemeToggle } from './components';
+import { PhaseOne } from './PhaseOne';
 import { getInitialTheme, getNextTheme, type Theme } from './theme';
 import './styles.css';
 
@@ -33,6 +34,8 @@ export function App() {
   const [theme, setTheme] = useState<Theme>(readThemePreference);
   const [sessionState, setSessionState] = useState<SessionState>('loading');
   const [user, setUser] = useState<User | null>(null);
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const [permissionsLoaded, setPermissionsLoaded] = useState(false);
   const [authMode, setAuthMode] = useState<AuthMode>('login');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -52,9 +55,23 @@ export function App() {
         if (!active) return;
         setUser(profile);
         setSessionState('authenticated');
+        api.getMyPermissions().then(
+          ({ permissions: currentPermissions }) => {
+            if (active) setPermissions(currentPermissions);
+          },
+          () => {
+            if (active) setPermissions([]);
+          },
+        ).finally(() => {
+          if (active) setPermissionsLoaded(true);
+        });
       },
       () => {
-        if (active) setSessionState('anonymous');
+        if (active) {
+          setSessionState('anonymous');
+          setPermissions([]);
+          setPermissionsLoaded(true);
+        }
       },
     );
     return () => {
@@ -99,6 +116,8 @@ export function App() {
           password: String(formData.get('password') ?? ''),
         });
         setUser(result.user);
+        setPermissions(result.permissions);
+        setPermissionsLoaded(true);
         setSessionState('authenticated');
         setAccountMessage('Connexion réussie.');
       } else if (authMode === 'register') {
@@ -155,6 +174,8 @@ export function App() {
     try {
       await api.logout(everywhere);
       setUser(null);
+      setPermissions([]);
+      setPermissionsLoaded(true);
       setSessions([]);
       setSessionState('anonymous');
       setAccountMessage('Vous êtes déconnecté·e.');
@@ -172,6 +193,8 @@ export function App() {
       setSessions((current) => current.filter((session) => session.id !== id));
       if (revoked?.current) {
         setUser(null);
+        setPermissions([]);
+        setPermissionsLoaded(true);
         setSessionState('anonymous');
         setAccountMessage('Cette session a été révoquée.');
       }
@@ -206,6 +229,8 @@ export function App() {
     try {
       const result = await api.requestAccountDeletion(password);
       setUser(null);
+      setPermissions([]);
+      setPermissionsLoaded(true);
       setSessions([]);
       setSessionState('anonymous');
       setAccountMessage(
@@ -233,7 +258,6 @@ export function App() {
         </a>
         <nav className="topbar__nav" aria-label="Navigation principale">
           <a href="#missions">Missions</a>
-          <a href="#atelier">Atelier</a>
           {isAuthenticated ? (
             <a href="#profil">Mon profil</a>
           ) : (
@@ -499,43 +523,11 @@ export function App() {
           </div>
         </section>
 
-        <section className="mission-section" id="missions" aria-labelledby="mission-title">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">TON PROCHAIN DÉFI</p>
-              <h2 id="mission-title">Prêt·e à jouer ?</h2>
-            </div>
-            <span className="section-index">01 / 03</span>
-          </div>
-          <div className="mission-grid">
-            <Panel className="mission-card mission-card--featured">
-              <div className="card-topline">
-                <span className="badge badge--accent">NOUVEAU</span>
-                <span className="card-code">MISSION_001</span>
-              </div>
-              <div className="mission-icon" aria-hidden="true">&lt;/&gt;</div>
-              <h3>Le langage des machines</h3>
-              <p>Découvre les bases du code et écris ton premier message venu d’ailleurs.</p>
-              <div className="card-footer">
-                <span><span className="status-dot" aria-hidden="true" /> Débutant·e</span>
-                <span>~ 10 min</span>
-              </div>
-            </Panel>
-            <Panel className="mission-card" id="atelier">
-              <div className="card-topline">
-                <span className="badge">À VENIR</span>
-                <span className="card-code">MISSION_002</span>
-              </div>
-              <div className="mission-icon mission-icon--secondary" aria-hidden="true">✳</div>
-              <h3>Cartographier la galaxie</h3>
-              <p>Les coordonnées se brouillent. Aide l’équipage à retrouver son chemin.</p>
-              <div className="card-footer">
-                <span><span className="status-dot" aria-hidden="true" /> Logique</span>
-                <span>~ 15 min</span>
-              </div>
-            </Panel>
-          </div>
-        </section>
+        <PhaseOne
+          isAuthenticated={isAuthenticated}
+          permissions={permissions}
+          permissionsLoaded={permissionsLoaded}
+        />
       </main>
       <footer className="page-footer">
         <span>CODEQUEST <span aria-hidden="true">✳</span> APPRENDRE EN JOUANT</span>
