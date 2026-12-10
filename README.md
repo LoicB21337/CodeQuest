@@ -55,15 +55,24 @@ docker compose up --build --wait
 docker compose ps -a
 docker compose logs migrate
 curl -fsS http://localhost:3000/health
-curl -i http://localhost:8080/api/v1/auth/email-action
+curl -i http://localhost:8085/api/v1/auth/email-action
 ```
 
-Le site est servi par Vite static/nginx sur `http://localhost:8080`; nginx
+Le site est servi par Vite static/nginx sur `http://localhost:8085`; nginx
 transmet `/api/` à `api:3000` dans le réseau Compose, en conservant `Host` et
 `Origin`. L’API directe est aussi disponible sur
 `http://localhost:3000` (healthcheck `/health`), l’inbox Mailpit sur
 `http://localhost:8025` et son SMTP sur `mailpit:1025` depuis l’API.
-PostgreSQL est publié sur le port `5432`.
+PostgreSQL est publié sur le port `5432`. Redis et MinIO sont disponibles via
+le profil optionnel `auxiliaries`.
+L’API et son healthcheck sont sur
+`http://localhost:3000/health`, la console MinIO sur `http://localhost:9001` et
+Mailpit sur `http://localhost:8025`. PostgreSQL, Redis, l’API S3 MinIO et SMTP
+écoutent respectivement sur les ports `5432`, `6379`, `9000` et `1025`.
+Compose vérifie l’état des conteneurs ; la commande `ps` ci-dessus affiche leur
+état de santé. PostgreSQL, Redis, MinIO et Mailpit conservent leurs données dans
+des volumes nommés. La dernière commande supprime ces volumes et réinitialise
+les données.
 
 Pour démarrer aussi Redis et MinIO, qui ne sont pas requis par ce lot :
 
@@ -74,11 +83,11 @@ docker compose --profile auxiliaries up --build --wait
 Leur console MinIO est alors sur `http://localhost:9001`; Redis et l’API S3
 MinIO sont publiés sur les ports `6379` et `9000`.
 
-`APP_ORIGIN` et `PUBLIC_API_URL` sont tous deux `http://localhost:8080` afin que
+`APP_ORIGIN` et `PUBLIC_API_URL` sont tous deux `http://localhost:8085` afin que
 la protection CSRF et les liens d’action d’e-mail utilisent l’origine publique
 du proxy, tandis que `DATABASE_URL` utilise le nom DNS interne `postgres`.
 L’adresse de vérification reçue dans Mailpit est de la forme
-`http://localhost:8080/api/v1/auth/email-action#flow=verify-email&token=...` :
+`http://localhost:8085/api/v1/auth/email-action#flow=verify-email&token=...` :
 le fragment `#...` reste côté navigateur et n’est pas envoyé au serveur.
 Utiliser exactement `localhost` (pas une adresse IP ni un nom personnalisé)
 pour l’application. Les cookies `__Host-` sont toujours marqués `Secure`,
