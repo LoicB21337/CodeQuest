@@ -35,10 +35,13 @@ principale ne reçoit que les fusions après vérification.
 
 - API versionnée sous `/api/v1`; pages publiques lisibles sans session.
 - Contrat HTTP partagé entre API et web :
-  - `GET /themes` → `{ items: [{ id, name, slug, description, challengeCount }] }`.
-  - `GET /challenges?theme=&difficulty=&cursor=&limit=` → `{ items: [...], nextCursor }`;
-    `GET /challenges/{id}` renvoie les mêmes champs publics plus l’énoncé et les
-    limites. Aucun test caché ni solution de référence dans ces réponses.
+  - `GET /themes` → `{ items: [{ id, name, slug, description,
+    challengeCount }] }`.
+  - `GET /challenges?theme=&difficulty=&cursor=&limit=` → `{ items, nextCursor }`;
+    `GET /challenges/{id}` renvoie l’objet public
+    `{ id, slug, title, statement, difficulty, basePoints, theme: { id, name,
+    slug }, languages, limits: { cpuTimeMs, memoryMb, wallTimeMs, outputBytes } }`.
+    Aucun test caché ni solution de référence dans ces réponses.
   - `POST /challenges/{id}/submissions` avec `Idempotency-Key` et
     `{ language, source }` → résultat évalué `{ id, status, testsPassed,
     totalTests, score, cpuTimeMs, createdAt }`. Échec runner = HTTP 503.
@@ -46,14 +49,20 @@ principale ne reçoit que les fusions après vérification.
     userId, username, score }] , nextCursor }`.
   - `GET /me/permissions` → `{ permissions: [...] }` pour reconstruire les
     capacités de l’interface après rechargement; cette route exige une session.
-  - `POST /admin/themes`, `PATCH /admin/themes/{id}`,
-    `POST /admin/challenges`, `PATCH /admin/challenges/{id}` et
-    `DELETE /admin/challenges/{id}` sont réservés à l’administration.
+  - `GET /admin/themes` et `GET /admin/challenges` listent aussi les brouillons.
+    `POST /admin/themes` reçoit `{ name, slug, description }`;
+    `POST /admin/challenges` et `PATCH /admin/challenges/{id}` reçoivent
+    `{ themeId, slug, title, statement, difficulty, basePoints, perfMax,
+    optimalCpuMs, maxCpuMs, languages, limits, visibleTests, hiddenTests }`.
+    `PATCH /admin/themes/{id}` met à jour un thème et `DELETE
+    /admin/challenges/{id}` archive logiquement un défi.
 - Administration protégée par la permission `challenge:write`, vérifiée par le
   garde RBAC existant. Aucun rôle administrateur n’est provisionné implicitement.
 - Un défi de tri comporte une thématique, difficulté 1–5, énoncé, langage(s)
   autorisé(s), limites, points de base, bonus de performance et jeux de tests
-  visibles/cachés. Le contenu caché reste côté serveur/runner.
+  visibles/cachés. Le contenu caché reste côté serveur/runner et est chiffré au
+  repos avec AES-256-GCM; la clé vient de la configuration d’environnement,
+  jamais du dépôt.
 - Une soumission n’est réussie que si tous les tests passent. Les exécutions de
   référence sont répétées cinq fois; le temps CPU médian et la formule de la
   section 4.3 déterminent le bonus, avec la tolérance de ±5 % prévue par la
