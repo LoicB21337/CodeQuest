@@ -5,15 +5,37 @@ services:
       dockerfile: apps/web/Dockerfile
     ports:
       - "127.0.0.1:8080:8080"
+    depends_on:
+      api:
+        condition: service_healthy
 
   api:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
     environment:
+      NODE_ENV: development
       PORT: "3000"
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL using .env.example}
+      APP_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN using .env.example}
+      PUBLIC_API_URL: ${PUBLIC_API_URL:?Set PUBLIC_API_URL using .env.example}
+      ACCESS_TOKEN_SECRET: ${ACCESS_TOKEN_SECRET:?Set ACCESS_TOKEN_SECRET using .env.example}
+      AUTH_FINGERPRINT_SECRET: ${AUTH_FINGERPRINT_SECRET:?Set AUTH_FINGERPRINT_SECRET using .env.example}
+      MAIL_MODE: ${MAIL_MODE:?Set MAIL_MODE using .env.example}
+      SMTP_HOST: ${SMTP_HOST:?Set SMTP_HOST using .env.example}
+      SMTP_PORT: ${SMTP_PORT:?Set SMTP_PORT using .env.example}
+      SMTP_SECURE: ${SMTP_SECURE:?Set SMTP_SECURE using .env.example}
+      SMTP_FROM: ${SMTP_FROM:?Set SMTP_FROM using .env.example}
+      COMPROMISED_PASSWORDS_FILE: /workspace/apps/api/compromised-passwords.txt
     ports:
       - "127.0.0.1:3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_healthy
 
   postgres:
     image: postgres:16-alpine
@@ -33,7 +55,21 @@ services:
       retries: 5
       start_period: 10s
 
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: migrate
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL using .env.example}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   redis:
+    profiles:
+      - auxiliaries
     image: redis:7-alpine
     command:
       - sh
@@ -57,6 +93,8 @@ services:
       start_period: 5s
 
   minio:
+    profiles:
+      - auxiliaries
     image: minio/minio:RELEASE.2025-02-07T23-21-09Z
     command: server /data --console-address ":9001"
     environment:
