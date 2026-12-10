@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://codequest.invalid/schemas/runner-execution-response-v1.schema.json",
+  "title": "CodeQuest runner execution response v1",
+  "description": "HTTP 200 response contract. HTTP body limit: 4096 bytes; status/count consistency and the per-request CPU bound are enforced by the runtime validator.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "status",
+    "testsPassed",
+    "totalTests",
+    "cpuTimeMs"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "passed",
+        "failed",
+        "timeout",
+        "resource_limit",
+        "output_limit",
+        "runner_error"
+      ]
+    },
+    "testsPassed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "totalTests": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "cpuTimeMs": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 10000
+      },
+      "description": "Exactly five CPU-time measurements, each bounded further by the request's cpuTimeMs."
+    }
+  }
+}
