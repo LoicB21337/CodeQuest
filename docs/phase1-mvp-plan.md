@@ -44,6 +44,8 @@ principale ne reçoit que les fusions après vérification.
     totalTests, score, cpuTimeMs, createdAt }`. Échec runner = HTTP 503.
   - `GET /leaderboards/players?cursor=&limit=` → `{ items: [{ rank,
     userId, username, score }] , nextCursor }`.
+  - `GET /me/permissions` → `{ permissions: [...] }` pour reconstruire les
+    capacités de l’interface après rechargement; cette route exige une session.
   - `POST /admin/themes`, `PATCH /admin/themes/{id}`,
     `POST /admin/challenges`, `PATCH /admin/challenges/{id}` et
     `DELETE /admin/challenges/{id}` sont réservés à l’administration.
