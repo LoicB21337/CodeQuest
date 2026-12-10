@@ -28,14 +28,15 @@ ne requiert donc pas de base pour compiler ou exécuter ses tests.
   `apps/api/openapi/v1.yaml` ; ses routes ne sont pas encore implémentées.
 - Le module NestJS `apps/api/src/auth` fournit les primitives initiales de
   hachage Argon2id, empreintes de jetons et vérification exacte des permissions.
-- Le runner devra exécuter du code soumis dans une isolation et avec des limites
-  explicites ; aucun mécanisme d’exécution n’est inclus.
+- Le runner devra exécuter le code soumis dans une isolation et avec des limites
+  explicites. Le contrat HTTP versionné est défini dans `services/runner/`,
+  mais aucun moteur d’exécution ni mécanisme d’isolation n’est inclus; l’API
+  refuse donc une soumission si un runner conforme n’est pas configuré.
 - Le service assets devra respecter les autorisations définies par l’API ; ni
   fournisseur de stockage ni protocole de téléversement ne sont choisis.
 
-Les contrats runner/assets sont à préciser avant implémentation. Aucune
-confiance, isolation ou autorisation n’est implicitement fournie par ces
-placeholders.
+Le contrat assets reste à préciser avant implémentation. Aucun de ces
+placeholders ne fournit implicitement confiance, isolation ou autorisation.
 
 ## Hypothèses et validations en attente
 
