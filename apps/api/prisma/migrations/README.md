@@ -20,3 +20,11 @@ been schema-validated in the development worktree; they have not been applied
 to a live or test PostgreSQL server. The institution must validate and rehearse
 apply/rollback procedures against a disposable PostgreSQL instance before
 deployment.
+
+## Phase 1 challenges
+
+`20261210153000_phase1_challenges` adds themes, versioned challenges, submissions,
+player best scores, and the `challenge:write` permission on the existing
+`administrator` role. It does not create or assign an administrator account.
+Hidden-test ciphertext, initialization vectors and authentication tags are
+stored by the challenge migration; plaintext hidden tests are never stored.

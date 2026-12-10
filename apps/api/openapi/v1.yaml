@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: CodeQuest API
-  version: 1.1.0
+  version: 1.2.0
   description: |
-    Phase 0 identity contract. These operations are served under /api/v1.
+    Phase 0 identity and Phase 1 challenge contracts. These operations are served under /api/v1.
     SMTP, database, signing keys, and a local compromised-password list are
     explicit runtime prerequisites; affected routes return 503 when absent.
 servers:
@@ -12,6 +12,7 @@ tags:
   - name: Authentication
   - name: Account
   - name: Administration
+  - name: Challenges
 paths:
   /auth/register:
     post:
@@ -35,6 +36,12 @@ paths:
             schema:
               $ref: "#/components/schemas/RegistrationRequest"
       responses:
+        NotFound:
+          description: Requested resource was not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         "202":
           description: Request accepted without account-existence disclosure.
           content:
@@ -440,6 +447,239 @@ paths:
           $ref: "#/components/responses/Unauthenticated"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /themes:
+    get:
+      tags: [Challenges]
+      operationId: listThemes
+      security: []
+      responses:
+        "200":
+          description: Published themes and challenge counts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PublicTheme"
+  /challenges:
+    get:
+      tags: [Challenges]
+      operationId: listChallenges
+      security: []
+      parameters:
+        - name: theme
+          in: query
+          schema: { type: string }
+        - name: difficulty
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 5 }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One bounded page of published challenges.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChallengePage"
+  /challenges/{id}:
+    get:
+      tags: [Challenges]
+      operationId: getChallenge
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Public challenge without hidden tests or reference solutions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicChallenge"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /challenges/{id}/submissions:
+    post:
+      tags: [Challenges]
+      operationId: submitChallenge
+      security:
+        - accessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmissionRequest"
+      responses:
+        "200":
+          description: Evaluated submission result.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubmissionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /leaderboards/players:
+    get:
+      tags: [Challenges]
+      operationId: listPlayerLeaderboard
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Players ranked by sum of best challenge scores.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayerLeaderboard"
+  /me/permissions:
+    get:
+      tags: [Account]
+      operationId: getPermissions
+      security:
+        - accessCookie: []
+      responses:
+        "200":
+          description: Effective permissions for rebuilding interface capabilities.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [permissions]
+                properties:
+                  permissions:
+                    type: array
+                    items: { type: string }
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+  /admin/themes:
+    get:
+      tags: [Administration]
+      operationId: listAdminThemes
+      security: [{ accessCookie: [] }]
+      responses:
+        "200": { description: Themes including draft and archived states. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Administration]
+      operationId: createAdminTheme
+      security: [{ accessCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ThemeInput"
+      responses:
+        "201": { description: Theme created. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /admin/themes/{id}:
+    patch:
+      tags: [Administration]
+      operationId: patchAdminTheme
+      security: [{ accessCookie: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ThemePatch"
+      responses:
+        "200": { description: Theme updated. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /admin/challenges:
+    get:
+      tags: [Administration]
+      operationId: listAdminChallenges
+      security: [{ accessCookie: [] }]
+      responses:
+        "200": { description: Challenges including drafts; hidden tests are omitted. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Administration]
+      operationId: createAdminChallenge
+      security: [{ accessCookie: [] }]
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChallengeInput"
+      responses:
+        "201": { description: Challenge created. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /admin/challenges/{id}:
+    patch:
+      tags: [Administration]
+      operationId: patchAdminChallenge
+      security: [{ accessCookie: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChallengePatch"
+      responses:
+        "200": { description: Challenge version updated. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    delete:
+      tags: [Administration]
+      operationId: archiveAdminChallenge
+      security: [{ accessCookie: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "204": { description: Challenge archived logically. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /admin/users:
     get:
       tags: [Administration]
@@ -529,6 +769,143 @@ components:
         maximum: 100
         default: 25
   schemas:
+    PublicTheme:
+      type: object
+      additionalProperties: false
+      required: [id, name, slug, description, challengeCount]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+        description: { type: string }
+        challengeCount: { type: integer, minimum: 0 }
+    ChallengePage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, slug, title, difficulty, basePoints]
+            properties:
+              id: { type: string, format: uuid }
+              slug: { type: string }
+              title: { type: string }
+              difficulty: { type: integer, minimum: 1, maximum: 5 }
+              basePoints: { type: integer, minimum: 0 }
+        nextCursor: { type: [string, "null"] }
+    PublicChallenge:
+      type: object
+      additionalProperties: false
+      required: [id, slug, title, statement, difficulty, basePoints, theme, languages, limits]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        title: { type: string }
+        statement: { type: string }
+        difficulty: { type: integer, minimum: 1, maximum: 5 }
+        basePoints: { type: integer, minimum: 0 }
+        theme:
+          type: object
+          required: [id, name, slug]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            slug: { type: string }
+        languages:
+          type: array
+          items: { type: string }
+        limits:
+          type: object
+          required: [cpuTimeMs, memoryMb, wallTimeMs, outputBytes]
+          properties:
+            cpuTimeMs: { type: integer, minimum: 1 }
+            memoryMb: { type: integer, minimum: 1 }
+            wallTimeMs: { type: integer, minimum: 1 }
+            outputBytes: { type: integer, minimum: 1 }
+    SubmissionRequest:
+      type: object
+      additionalProperties: false
+      required: [language, source]
+      properties:
+        language: { type: string, maxLength: 40 }
+        source: { type: string, maxLength: 102400 }
+    SubmissionResult:
+      type: object
+      additionalProperties: false
+      required: [id, status, testsPassed, totalTests, score, cpuTimeMs, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [passed, failed, runner_error] }
+        testsPassed: { type: integer, minimum: 0 }
+        totalTests: { type: integer, minimum: 0 }
+        score: { type: integer, minimum: 0 }
+        cpuTimeMs: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+    PlayerLeaderboard:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [rank, userId, username, score]
+            properties:
+              rank: { type: integer, minimum: 1 }
+              userId: { type: string, format: uuid }
+              username: { type: string }
+              score: { type: integer, minimum: 0 }
+        nextCursor: { type: [string, "null"] }
+    ThemeInput:
+      type: object
+      additionalProperties: false
+      required: [name, slug, description]
+      properties:
+        name: { type: string, maxLength: 100 }
+        slug: { type: string, maxLength: 120 }
+        description: { type: string, maxLength: 2000 }
+    ThemePatch:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, maxLength: 100 }
+        slug: { type: string, maxLength: 120 }
+        description: { type: string, maxLength: 2000 }
+        status: { type: string, enum: [draft, published, archived] }
+    ChallengeInput:
+      type: object
+      additionalProperties: false
+      required: [themeId, slug, title, statement, difficulty, basePoints, perfMax, optimalCpuMs, maxCpuMs, languages, limits, visibleTests, hiddenTests]
+      properties:
+        themeId: { type: string, format: uuid }
+        slug: { type: string, maxLength: 120 }
+        title: { type: string, maxLength: 160 }
+        statement: { type: string, maxLength: 10000 }
+        difficulty: { type: integer, minimum: 1, maximum: 5 }
+        basePoints: { type: integer, minimum: 0 }
+        perfMax: { type: integer, minimum: 0 }
+        optimalCpuMs: { type: integer, minimum: 1 }
+        maxCpuMs: { type: integer, minimum: 1 }
+        languages: { type: array, items: { type: string } }
+        limits:
+          type: object
+          required: [cpuTimeMs, memoryMb, wallTimeMs, outputBytes]
+          properties:
+            cpuTimeMs: { type: integer, minimum: 1 }
+            memoryMb: { type: integer, minimum: 1 }
+            wallTimeMs: { type: integer, minimum: 1 }
+            outputBytes: { type: integer, minimum: 1 }
+        visibleTests: { type: array, items: {} }
+        hiddenTests: { type: array, items: {}, description: "Encrypted at rest and never returned to clients." }
+        status: { type: string, enum: [draft, published, archived] }
+    ChallengePatch:
+      allOf:
+        - $ref: "#/components/schemas/ChallengeInput"
+          description: Challenge patch fields are optional at runtime.
     RegistrationRequest:
       type: object
       additionalProperties: false
