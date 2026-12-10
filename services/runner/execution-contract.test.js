@@ -60,9 +60,7 @@ test('rejects unknown fields and unsupported languages', () => {
 test('rejects malformed, oversized, and out-of-bounds requests', () => {
   assert.equal(validateExecutionRequest(null).ok, false);
   assert.equal(
-    validateExecutionRequest(
-      request({ source: 'é'.repeat(131073) }),
-    ).ok,
+    validateExecutionRequest(request({ source: 'é'.repeat(131073) })).ok,
     false,
   );
   assert.equal(
@@ -90,9 +88,8 @@ test('rejects malformed, oversized, and out-of-bounds requests', () => {
     false,
   );
   assert.equal(
-    validateExecutionRequest(
-      request({ source: 'x'.repeat(MAX_REQUEST_BYTES) }),
-    ).ok,
+    validateExecutionRequest(request({ source: 'x'.repeat(MAX_REQUEST_BYTES) }))
+      .ok,
     false,
   );
 });

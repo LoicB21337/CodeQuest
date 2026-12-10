@@ -61,7 +61,9 @@ afterEach(() => {
 
 describe('Phase 1 learner journey', () => {
   it('opens a public challenge and displays the actual evaluation response', async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+    const fetchMock = vi.fn<
+      (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+    >(async input => {
       const url = String(input);
       if (url.endsWith('/challenges/challenge-id/submissions')) return jsonResponse(201, evaluated);
       if (url.includes('/leaderboards/players')) {
@@ -259,7 +261,9 @@ describe('Phase 1 learner journey', () => {
   });
 
   it('requires at least one hidden test when creating a challenge', async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+    const fetchMock = vi.fn<
+      (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+    >(async input => {
       const url = String(input);
       if (url === '/api/v1/admin/themes') return jsonResponse(200, { items: [theme] });
       if (url === '/api/v1/admin/challenges') return jsonResponse(200, { items: [] });

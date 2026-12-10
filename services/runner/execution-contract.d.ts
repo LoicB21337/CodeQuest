@@ -38,8 +38,7 @@ export interface ExecutionResponseV1 {
 }
 
 export type ValidationResult<T> =
-  | { ok: true; value: T }
-  | { ok: false; errors: string[] };
+  { ok: true; value: T } | { ok: false; errors: string[] };
 
 export const LANGUAGES: readonly RunnerLanguage[];
 export const STATUSES: readonly RunnerStatus[];

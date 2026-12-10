@@ -870,7 +870,7 @@ components:
     ThemeInput:
       type: object
       additionalProperties: false
-      required: [name, slug]
+      required: [name, slug, description]
       properties:
         name: { type: string, maxLength: 100 }
         slug: { type: string, maxLength: 120 }

@@ -102,7 +102,9 @@ function validateExecutionRequest(value) {
   let testBytes = 0;
   for (const testCase of value.hiddenTests) {
     if (!hasExactKeys(testCase, ['input', 'expected'])) {
-      return invalid('each hidden test must contain exactly input and expected');
+      return invalid(
+        'each hidden test must contain exactly input and expected',
+      );
     }
     if (
       typeof testCase.input !== 'string' ||
@@ -135,7 +137,9 @@ function validateExecutionRequest(value) {
     !isIntegerInRange(value.limits.wallTimeMs, 1, 30000) ||
     !isIntegerInRange(value.limits.outputBytes, 1, 1048576)
   ) {
-    return invalid('limits are missing, malformed, or outside supported bounds');
+    return invalid(
+      'limits are missing, malformed, or outside supported bounds',
+    );
   }
   return { ok: true, value };
 }

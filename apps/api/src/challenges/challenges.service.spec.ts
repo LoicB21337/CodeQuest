@@ -48,6 +48,42 @@ describe('ChallengesService public contract', () => {
     );
   });
 
+  it('omits hidden tests from administrative challenge responses', async () => {
+    const challenge = {
+      id: '550e8400-e29b-41d4-a716-446655440000',
+      themeId: '660e8400-e29b-41d4-a716-446655440000',
+      slug: 'bubble-sort',
+      title: 'Bubble Sort',
+      statement: 'Sort an array.',
+      difficulty: 2,
+      basePoints: 100,
+      perfMax: 50,
+      optimalCpuMs: 100,
+      maxCpuMs: 200,
+      languages: ['javascript'],
+      limits: {},
+      visibleTests: [],
+      status: 'draft',
+      theme: {
+        id: '660e8400-e29b-41d4-a716-446655440000',
+        name: 'Tri',
+        slug: 'tri',
+      },
+    };
+    const prisma = {
+      challenge: { findMany: jest.fn().mockResolvedValue([challenge]) },
+    };
+    const service = new ChallengesService(
+      prisma as never,
+      {} as never,
+      {} as never,
+    );
+
+    const response = await service.adminListChallenges();
+
+    expect(response.items[0]).not.toHaveProperty('hiddenTests');
+  });
+
   it('allows admin theme creation to publish explicitly and defaults to draft', async () => {
     const create = jest
       .fn()

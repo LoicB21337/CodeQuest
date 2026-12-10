@@ -21,7 +21,7 @@ processus de l’API.
 | ID | Travail | Livrable et critères d’acceptation | Dépendances |
 | --- | --- | --- | --- |
 | P1-0 | Contrat et plan | Présent document : périmètre, API, règle de score, frontière runner, tâches et critères de fin. | — |
-| P1-1 | Catalogue et scoring API | Modèles/migration réversibles pour thèmes, défis versionnés, soumissions et meilleurs scores; lecture publique paginée; CRUD réservé à `challenge:write`; scoring et classement joueurs; tests unitaires et HTTP. Les solutions/tests cachés ne sont jamais renvoyés aux clients. | P1-0 |
+| P1-1 | Catalogue et scoring API | Modèles/migration réversibles pour thèmes, défis versionnés, soumissions et meilleurs scores; lecture publique paginée; CRUD réservé à `challenge:write`; scoring et classement joueurs; tests unitaires et HTTP. Les solutions/tests cachés ne sont jamais renvoyés aux clients. L’effacement différé anonymise le joueur sans perdre ses scores ni conserver son code soumis. | P1-0 |
 | P1-2 | Interface web MVP | Catalogue et détail accessibles, soumission d’une solution, résultat/score et classement; écrans d’administration réservés aux permissions; tests des parcours et états d’erreur. | P1-0 |
 | P1-3 | Frontière runner | Contrat versionné requête/réponse et client vers un runner isolé configuré; délais et limites explicites; indisponibilité signalée sans faux succès. Aucun `eval`, `exec` ou fallback local. Tests du protocole et de l’échec fermé. | P1-0 |
 | P1-4 | Intégration | Fusionner les trois branches, aligner les contrats, valider migrations et parcours, exécuter format, lint, types, build et tests, puis retirer worktrees et branches temporaires. | P1-1, P1-2, P1-3 |
@@ -50,12 +50,14 @@ principale ne reçoit que les fusions après vérification.
   - `GET /me/permissions` → `{ permissions: [...] }` pour reconstruire les
     capacités de l’interface après rechargement; cette route exige une session.
   - `GET /admin/themes` et `GET /admin/challenges` listent aussi les brouillons.
-    `POST /admin/themes` reçoit `{ name, slug, description }`;
-    `POST /admin/challenges` et `PATCH /admin/challenges/{id}` reçoivent
-    `{ themeId, slug, title, statement, difficulty, basePoints, perfMax,
-    optimalCpuMs, maxCpuMs, languages, limits, visibleTests, hiddenTests }`.
-    `PATCH /admin/themes/{id}` met à jour un thème et `DELETE
-    /admin/challenges/{id}` archive logiquement un défi.
+    `POST /admin/themes` reçoit `{ name, slug, description, status? }`;
+    `PATCH /admin/themes/{id}` met à jour un thème et son état.
+    `POST /admin/challenges` reçoit `{ themeId, slug, title, statement,
+    difficulty, basePoints, perfMax, optimalCpuMs, maxCpuMs, languages, limits,
+    visibleTests, hiddenTests, status? }`. `PATCH /admin/challenges/{id}`
+    accepte ces champs partiellement; omettre `hiddenTests` conserve le jeu
+    chiffré existant. `DELETE /admin/challenges/{id}` archive logiquement un
+    défi.
 - Administration protégée par la permission `challenge:write`, vérifiée par le
   garde RBAC existant. Aucun rôle administrateur n’est provisionné implicitement.
 - Un défi de tri comporte une thématique, difficulté 1–5, énoncé, langage(s)
@@ -79,7 +81,11 @@ principale ne reçoit que les fusions après vérification.
   le score et ne divulgue pas les tests ni les sorties internes. Erreur, délai
   dépassé ou réponse invalide = échec explicite, jamais un score positif.
 - Le classement des joueurs utilise le meilleur score par joueur et défi; les
-  entrées à égalité ont un ordre déterministe.
+  entrées à égalité ont un ordre déterministe. Dès une demande d’effacement,
+  le nom public devient « Joueur supprimé »; après le délai de 30 jours,
+  l’identité et le code des soumissions sont supprimés/anonymisés tandis que
+  les scores agrégés restent associés à un identifiant anonyme sans lien avec
+  l’ancien compte.
 
 ## Critères de fin
 

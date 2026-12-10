@@ -553,7 +553,6 @@ export class ChallengesService {
       limits: challenge.limits,
       visibleTests: challenge.visibleTests,
       status: challenge.status,
-      hiddenTests: [],
     };
   }
 }
