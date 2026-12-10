@@ -22,6 +22,9 @@ function jsonResponse(status: number, body?: unknown): Response {
 function mockAnonymous() {
   return vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
+    if (url.endsWith('/me/permissions')) {
+      return jsonResponse(200, { permissions: [] });
+    }
     if (url.endsWith('/me')) {
       return jsonResponse(401, { code: 'UNAUTHENTICATED', message: 'Connexion requise.' });
     }
@@ -39,6 +42,15 @@ function mockAnonymous() {
     }
     if (url.endsWith('/me/sessions')) {
       return jsonResponse(200, { items: [] });
+    }
+    if (url.endsWith('/themes')) {
+      return jsonResponse(200, { items: [] });
+    }
+    if (/\/challenges(?:\?.*)?$/.test(url)) {
+      return jsonResponse(200, { items: [], nextCursor: null });
+    }
+    if (url.includes('/leaderboards/players')) {
+      return jsonResponse(200, { items: [], nextCursor: null });
     }
     return jsonResponse(204);
   });
@@ -116,7 +128,7 @@ describe('account interface', () => {
       if (url.endsWith('/challenges') || url.endsWith('/admin/challenges')) {
         return jsonResponse(200, { items: [], nextCursor: null });
       }
-      if (url.endsWith('/leaderboards/players')) {
+      if (url.includes('/leaderboards/players')) {
         return jsonResponse(200, { items: [], nextCursor: null });
       }
       return jsonResponse(204);
@@ -146,8 +158,18 @@ describe('account interface', () => {
   it('does not expose API details when a registration request fails', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
+      if (url.endsWith('/me/permissions')) {
+        return jsonResponse(200, { permissions: [] });
+      }
       if (url.endsWith('/me') || url.endsWith('/auth/refresh')) {
         return jsonResponse(401, { code: 'UNAUTHENTICATED', message: 'Connexion requise.' });
+      }
+      if (url.endsWith('/themes')) return jsonResponse(200, { items: [] });
+      if (/\/challenges(?:\?.*)?$/.test(url)) {
+        return jsonResponse(200, { items: [], nextCursor: null });
+      }
+      if (url.includes('/leaderboards/players')) {
+        return jsonResponse(200, { items: [], nextCursor: null });
       }
       return jsonResponse(409, {
         code: 'EMAIL_ALREADY_REGISTERED',

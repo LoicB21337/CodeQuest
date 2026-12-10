@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PhaseOne } from './PhaseOne';
 
@@ -47,7 +47,7 @@ function publicResponse(url: string) {
     return jsonResponse(200, { items: [summary], nextCursor: null });
   }
   if (url.endsWith('/challenges/challenge-id')) return jsonResponse(200, challenge);
-  if (url.endsWith('/leaderboards/players')) return jsonResponse(200, { items: [], nextCursor: null });
+  if (url.includes('/leaderboards/players')) return jsonResponse(200, { items: [], nextCursor: null });
   if (url.endsWith('/admin/themes')) return jsonResponse(200, { items: [theme] });
   if (url.endsWith('/admin/challenges')) return jsonResponse(200, { items: [] });
   return jsonResponse(404, { code: 'NOT_FOUND' });
@@ -61,10 +61,10 @@ afterEach(() => {
 
 describe('Phase 1 learner journey', () => {
   it('opens a public challenge and displays the actual evaluation response', async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith('/challenges/challenge-id/submissions')) return jsonResponse(201, evaluated);
-      if (url.endsWith('/leaderboards/players')) {
+      if (url.includes('/leaderboards/players')) {
         return jsonResponse(200, {
           items: [{ rank: 1, userId: 'player-id', username: 'joueuse', score: 125 }],
           nextCursor: null,
@@ -145,7 +145,10 @@ describe('Phase 1 learner journey', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Administration' }));
     await screen.findByRole('heading', { name: 'Thématiques' });
     fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'Chaînes' } });
-    fireEvent.change(screen.getByLabelText('Identifiant URL'), { target: { value: 'chaines' } });
+    const themePanel = screen.getByRole('heading', { name: 'Thématiques' }).closest('section');
+    fireEvent.change(within(themePanel!).getByLabelText('Identifiant URL'), {
+      target: { value: 'chaines' },
+    });
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Manipuler des chaînes.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Créer une thématique' }));
     await waitFor(() => {
@@ -256,7 +259,7 @@ describe('Phase 1 learner journey', () => {
   });
 
   it('requires at least one hidden test when creating a challenge', async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       const url = String(input);
       if (url === '/api/v1/admin/themes') return jsonResponse(200, { items: [theme] });
       if (url === '/api/v1/admin/challenges') return jsonResponse(200, { items: [] });
@@ -269,7 +272,10 @@ describe('Phase 1 learner journey', () => {
     await screen.findByRole('heading', { name: 'Défis' });
     fireEvent.change(screen.getByLabelText('Thématique'), { target: { value: theme.id } });
     fireEvent.change(screen.getByLabelText('Titre'), { target: { value: 'Défi nouveau' } });
-    fireEvent.change(screen.getByLabelText('Identifiant URL'), { target: { value: 'defi-nouveau' } });
+    const challengePanel = screen.getByRole('heading', { name: 'Défis' }).closest('section');
+    fireEvent.change(within(challengePanel!).getByLabelText('Identifiant URL'), {
+      target: { value: 'defi-nouveau' },
+    });
     fireEvent.change(screen.getByLabelText('Énoncé'), { target: { value: 'Trier un tableau.' } });
     fireEvent.change(screen.getByLabelText('Tests cachés (tableau JSON)'), { target: { value: '[]' } });
     fireEvent.click(screen.getByRole('button', { name: 'Créer un défi' }));
