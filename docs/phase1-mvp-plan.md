@@ -34,6 +34,19 @@ principale ne reçoit que les fusions après vérification.
 ## Contrats fonctionnels à respecter
 
 - API versionnée sous `/api/v1`; pages publiques lisibles sans session.
+- Contrat HTTP partagé entre API et web :
+  - `GET /themes` → `{ items: [{ id, name, slug, description, challengeCount }] }`.
+  - `GET /challenges?theme=&difficulty=&cursor=&limit=` → `{ items: [...], nextCursor }`;
+    `GET /challenges/{id}` renvoie les mêmes champs publics plus l’énoncé et les
+    limites. Aucun test caché ni solution de référence dans ces réponses.
+  - `POST /challenges/{id}/submissions` avec `Idempotency-Key` et
+    `{ language, source }` → résultat évalué `{ id, status, testsPassed,
+    totalTests, score, cpuTimeMs, createdAt }`. Échec runner = HTTP 503.
+  - `GET /leaderboards/players?cursor=&limit=` → `{ items: [{ rank,
+    userId, username, score }] , nextCursor }`.
+  - `POST /admin/themes`, `PATCH /admin/themes/{id}`,
+    `POST /admin/challenges`, `PATCH /admin/challenges/{id}` et
+    `DELETE /admin/challenges/{id}` sont réservés à l’administration.
 - Administration protégée par la permission `challenge:write`, vérifiée par le
   garde RBAC existant. Aucun rôle administrateur n’est provisionné implicitement.
 - Un défi de tri comporte une thématique, difficulté 1–5, énoncé, langage(s)
@@ -47,6 +60,13 @@ principale ne reçoit que les fusions après vérification.
   conforme n’est pas configuré, la soumission échoue explicitement en
   indisponibilité; elle ne doit ni prétendre avoir été évaluée ni exécuter le
   code localement.
+- Protocole interne du runner : `POST {RUNNER_URL}/v1/executions`, authentifié
+  par un secret d’environnement dédié. La requête versionnée contient
+  `submissionId`, `language`, `source`, les tests d’entrée/résultat attendus et
+  les limites CPU, mémoire, durée murale et sortie. La réponse ne contient que
+  `status`, le nombre de tests passés/total et cinq mesures CPU; l’API calcule
+  le score et ne divulgue pas les tests ni les sorties internes. Erreur, délai
+  dépassé ou réponse invalide = échec explicite, jamais un score positif.
 - Le classement des joueurs utilise le meilleur score par joueur et défi; les
   entrées à égalité ont un ordre déterministe.
 
