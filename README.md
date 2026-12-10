@@ -176,4 +176,5 @@ dépendances de production et détection de secrets. Dependabot propose les mise
 | `docs`            | Architecture et décisions techniques                          |
 
 Voir [l’architecture](docs/architecture.md) et la
-[décision de stack 0001](docs/decisions/0001-stack.md).
+[décision de stack 0001](docs/decisions/0001-stack.md), ainsi que le
+[découpage de la phase 1](docs/phase1-mvp-plan.md).
