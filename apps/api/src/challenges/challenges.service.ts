@@ -70,6 +70,11 @@ export class ChallengesService {
         title: challenge.title,
         difficulty: challenge.difficulty,
         basePoints: challenge.basePoints,
+        theme: {
+          id: challenge.theme.id,
+          name: challenge.theme.name,
+          slug: challenge.theme.slug,
+        },
       })),
       nextCursor: hasMore ? page[page.length - 1]?.id ?? null : null,
     };
@@ -107,7 +112,7 @@ export class ChallengesService {
 
   async createTheme(input: ThemeInputDto) {
     return this.prisma.theme.create({
-      data: { ...input, status: 'draft' },
+      data: { ...input, status: input.status ?? 'draft' },
     });
   }
 
@@ -231,6 +236,7 @@ export class ChallengesService {
 
     const source = encryptJson(input.source);
     let submission;
+    let evaluationSaved = false;
     try {
       submission = await this.prisma.submission.create({
         data: {
@@ -261,23 +267,46 @@ export class ChallengesService {
         wallTimeMs: number;
         outputBytes: number;
       };
+      const evaluationCases = [...visible, ...hidden];
+      if (
+        !Array.isArray(evaluationCases) ||
+        evaluationCases.length < 1 ||
+        evaluationCases.length > 100 ||
+        !evaluationCases.every(
+          (testCase) =>
+            typeof testCase === 'object' &&
+            testCase !== null &&
+            Object.keys(testCase).length === 2 &&
+            typeof (testCase as { input?: unknown }).input === 'string' &&
+            typeof (testCase as { expected?: unknown }).expected === 'string',
+        )
+      ) {
+        throw new ServiceUnavailableException({
+          code: 'RUNNER_INVALID_REQUEST',
+          message: 'The challenge test cases are invalid.',
+        });
+      }
       const runner = await this.runner.execute({
         submissionId: submission.id,
         language: input.language,
         source: input.source,
-        tests: [...visible, ...hidden],
+        hiddenTests: evaluationCases as Array<{ input: string; expected: string }>,
         limits,
       });
       const allPassed =
         runner.status === 'passed' &&
         runner.testsPassed === runner.totalTests &&
         runner.totalTests > 0;
-      const cpuMedian = median(runner.cpuTimeMsMeasurements);
+      const cpuMedian = median(runner.cpuTimeMs);
       const score = calculateScore(challenge, cpuMedian, allPassed);
       submission = await this.prisma.submission.update({
         where: { id: submission.id },
         data: {
-          status: allPassed ? 'passed' : 'failed',
+          status: allPassed
+            ? 'passed'
+            : runner.status === 'failed'
+              ? 'failed'
+              : 'runner_error',
           testsPassed: runner.testsPassed,
           totalTests: runner.totalTests,
           score,
@@ -287,24 +316,28 @@ export class ChallengesService {
       if (allPassed) {
         await this.updateBestScore(userId, challengeId, submission.id, score);
       }
+      evaluationSaved = true;
       await this.idempotency.complete(scope, idempotencyKey);
       return this.submissionView(submission);
     } catch (error) {
+      if (!evaluationSaved && submission?.id) {
+        await this.prisma.submission.deleteMany({
+          where: { id: submission.id },
+        });
+      }
       await this.idempotency.release(scope, idempotencyKey);
       throw error;
     }
   }
 
   async leaderboard(cursor: string | undefined, limit: number) {
-    const rows = await this.prisma.playerBestScore.findMany({
-      include: { user: true },
-    });
+    const rows = await this.prisma.playerBestScore.findMany();
     const totals = new Map<string, { userId: string; username: string; score: number }>();
     for (const row of rows) {
       const current = totals.get(row.userId);
       totals.set(row.userId, {
         userId: row.userId,
-        username: row.user.username,
+        username: row.identityHidden ? 'Joueur supprimé' : row.username,
         score: (current?.score ?? 0) + row.score,
       });
     }
@@ -379,14 +412,36 @@ export class ChallengesService {
     submissionId: string,
     score: number,
   ) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        playerId: true,
+        username: true,
+        deletionRequestedAt: true,
+      },
+    });
+    const opaqueUserId = user?.playerId ?? userId;
+    const identityHidden = Boolean(user?.deletionRequestedAt);
     const existing = await this.prisma.playerBestScore.findUnique({
-      where: { userId_challengeId: { userId, challengeId } },
+      where: { userId_challengeId: { userId: opaqueUserId, challengeId } },
     });
     if (!existing || score > existing.score) {
       await this.prisma.playerBestScore.upsert({
-        where: { userId_challengeId: { userId, challengeId } },
-        create: { userId, challengeId, submissionId, score },
-        update: { submissionId, score },
+        where: { userId_challengeId: { userId: opaqueUserId, challengeId } },
+        create: {
+          userId: opaqueUserId,
+          challengeId,
+          submissionId,
+          score,
+          username: identityHidden ? 'Joueur supprimé' : user?.username ?? 'Joueur supprimé',
+          identityHidden,
+        },
+        update: {
+          submissionId,
+          score,
+          username: identityHidden ? 'Joueur supprimé' : user?.username ?? 'Joueur supprimé',
+          identityHidden,
+        },
       });
     }
   }

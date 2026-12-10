@@ -203,6 +203,10 @@ export class ThemeInputDto {
   @IsString()
   @MaxLength(2000)
   description!: string;
+
+  @IsOptional()
+  @IsIn(['draft', 'published', 'archived'])
+  status?: 'draft' | 'published' | 'archived';
 }
 
 export class ThemePatchDto {

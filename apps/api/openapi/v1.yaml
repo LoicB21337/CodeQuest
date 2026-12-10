@@ -36,7 +36,7 @@ paths:
             schema:
               $ref: "#/components/schemas/RegistrationRequest"
       responses:
-        NotFound:
+        "404":
           description: Requested resource was not found.
           content:
             application/json:
@@ -788,13 +788,20 @@ components:
           type: array
           items:
             type: object
-            required: [id, slug, title, difficulty, basePoints]
+            required: [id, slug, title, difficulty, basePoints, theme]
             properties:
               id: { type: string, format: uuid }
               slug: { type: string }
               title: { type: string }
               difficulty: { type: integer, minimum: 1, maximum: 5 }
               basePoints: { type: integer, minimum: 0 }
+              theme:
+                type: object
+                required: [id, name, slug]
+                properties:
+                  id: { type: string, format: uuid }
+                  name: { type: string }
+                  slug: { type: string }
         nextCursor: { type: [string, "null"] }
     PublicChallenge:
       type: object
@@ -863,11 +870,12 @@ components:
     ThemeInput:
       type: object
       additionalProperties: false
-      required: [name, slug, description]
+      required: [name, slug]
       properties:
         name: { type: string, maxLength: 100 }
         slug: { type: string, maxLength: 120 }
         description: { type: string, maxLength: 2000 }
+        status: { type: string, enum: [draft, published, archived], default: draft }
     ThemePatch:
       type: object
       additionalProperties: false
@@ -903,9 +911,30 @@ components:
         hiddenTests: { type: array, items: {}, description: "Encrypted at rest and never returned to clients." }
         status: { type: string, enum: [draft, published, archived] }
     ChallengePatch:
-      allOf:
-        - $ref: "#/components/schemas/ChallengeInput"
-          description: Challenge patch fields are optional at runtime.
+      type: object
+      additionalProperties: false
+      properties:
+        themeId: { type: string, format: uuid }
+        slug: { type: string, maxLength: 120 }
+        title: { type: string, maxLength: 160 }
+        statement: { type: string, maxLength: 10000 }
+        difficulty: { type: integer, minimum: 1, maximum: 5 }
+        basePoints: { type: integer, minimum: 0 }
+        perfMax: { type: integer, minimum: 0 }
+        optimalCpuMs: { type: integer, minimum: 1 }
+        maxCpuMs: { type: integer, minimum: 1 }
+        languages: { type: array, items: { type: string } }
+        limits:
+          type: object
+          required: [cpuTimeMs, memoryMb, wallTimeMs, outputBytes]
+          properties:
+            cpuTimeMs: { type: integer, minimum: 1 }
+            memoryMb: { type: integer, minimum: 1 }
+            wallTimeMs: { type: integer, minimum: 1 }
+            outputBytes: { type: integer, minimum: 1 }
+        visibleTests: { type: array, items: {} }
+        hiddenTests: { type: array, items: {}, description: "Encrypted at rest and omitted means it remains unchanged." }
+        status: { type: string, enum: [draft, published, archived] }
     RegistrationRequest:
       type: object
       additionalProperties: false
