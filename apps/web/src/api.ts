@@ -42,6 +42,103 @@ export interface PersonalDataExport {
   sessions: SessionRecord[];
 }
 
+export interface Theme {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  challengeCount: number;
+}
+
+export interface ThemeInput {
+  name: string;
+  slug: string;
+  description: string;
+}
+
+export interface ChallengeLimits {
+  cpuTimeMs: number;
+  memoryMb: number;
+  wallTimeMs: number;
+  outputBytes: number;
+}
+
+export interface ChallengeSummary {
+  id: string;
+  slug: string;
+  title: string;
+  difficulty: number;
+  basePoints: number;
+  theme: Pick<Theme, 'id' | 'name' | 'slug'>;
+}
+
+export interface Challenge extends ChallengeSummary {
+  statement: string;
+  languages: string[];
+  limits: ChallengeLimits;
+}
+
+export interface ChallengePage {
+  items: ChallengeSummary[];
+  nextCursor: string | null;
+}
+
+export interface SubmissionResult {
+  id: string;
+  status: string;
+  testsPassed: number;
+  totalTests: number;
+  score: number;
+  cpuTimeMs: number;
+  createdAt: string;
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  userId: string;
+  username: string;
+  score: number;
+}
+
+export interface Page<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
+export interface ChallengeInput {
+  themeId: string;
+  slug: string;
+  title: string;
+  statement: string;
+  difficulty: number;
+  basePoints: number;
+  perfMax: number;
+  optimalCpuMs: number;
+  maxCpuMs: number;
+  languages: string[];
+  limits: ChallengeLimits;
+  visibleTests: unknown[];
+  hiddenTests: unknown[];
+}
+
+export interface AdminChallenge {
+  id: string;
+  slug: string;
+  title: string;
+  statement?: string;
+  difficulty: number;
+  basePoints: number;
+  theme?: Pick<Theme, 'id' | 'name' | 'slug'>;
+  themeId?: string;
+  languages?: string[];
+  limits?: ChallengeLimits;
+  perfMax?: number;
+  optimalCpuMs?: number;
+  maxCpuMs?: number;
+  visibleTests?: unknown[];
+  hiddenTests?: unknown[];
+}
+
 export interface ApiErrorDetails {
   field: string;
   code: string;
@@ -187,6 +284,83 @@ export const api = {
   },
   getMe() {
     return request<User>('/me');
+  },
+  getMyPermissions() {
+    return request<{ permissions: string[] }>('/me/permissions');
+  },
+  getThemes() {
+    return request<{ items: Theme[] }>('/themes');
+  },
+  getChallenges(input: {
+    theme?: string;
+    difficulty?: number;
+    cursor?: string;
+    limit?: number;
+  } = {}) {
+    const query = new URLSearchParams();
+    if (input.theme) query.set('theme', input.theme);
+    if (input.difficulty !== undefined) query.set('difficulty', String(input.difficulty));
+    if (input.cursor) query.set('cursor', input.cursor);
+    if (input.limit !== undefined) query.set('limit', String(input.limit));
+    const queryString = query.toString();
+    const suffix = queryString ? `?${queryString}` : '';
+    return request<ChallengePage>(`/challenges${suffix}`);
+  },
+  getChallenge(id: string) {
+    return request<Challenge>(`/challenges/${encodeURIComponent(id)}`);
+  },
+  submitChallenge(id: string, input: { language: string; source: string }) {
+    return request<SubmissionResult>(
+      `/challenges/${encodeURIComponent(id)}/submissions`,
+      {
+        method: 'POST',
+        headers: { 'Idempotency-Key': crypto.randomUUID() },
+        body: jsonBody(input),
+      },
+    );
+  },
+  getPlayerLeaderboard(input: { cursor?: string; limit?: number } = {}) {
+    const query = new URLSearchParams();
+    if (input.cursor) query.set('cursor', input.cursor);
+    if (input.limit !== undefined) query.set('limit', String(input.limit));
+    const queryString = query.toString();
+    const suffix = queryString ? `?${queryString}` : '';
+    return request<Page<LeaderboardEntry>>(`/leaderboards/players${suffix}`);
+  },
+  getAdminThemes() {
+    return request<{ items: Theme[] }>('/admin/themes');
+  },
+  createTheme(input: ThemeInput) {
+    return request<Theme>('/admin/themes', {
+      method: 'POST',
+      body: jsonBody(input),
+    });
+  },
+  updateTheme(id: string, input: ThemeInput) {
+    return request<Theme>(`/admin/themes/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: jsonBody(input),
+    });
+  },
+  getAdminChallenges() {
+    return request<{ items: AdminChallenge[] }>('/admin/challenges');
+  },
+  createChallenge(input: ChallengeInput) {
+    return request<AdminChallenge>('/admin/challenges', {
+      method: 'POST',
+      body: jsonBody(input),
+    });
+  },
+  updateChallenge(id: string, input: ChallengeInput) {
+    return request<AdminChallenge>(`/admin/challenges/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: jsonBody(input),
+    });
+  },
+  archiveChallenge(id: string) {
+    return request<void>(`/admin/challenges/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
   },
   updateMe(input: { username: string }) {
     return request<User>('/me', {

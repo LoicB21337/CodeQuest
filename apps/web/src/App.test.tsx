@@ -102,6 +102,32 @@ describe('account interface', () => {
     expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/auth/refresh'))).toBe(true);
   });
 
+  it('rebuilds admin capability from the permissions endpoint after reload', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/me/permissions')) {
+        return jsonResponse(200, { permissions: ['challenge:write'] });
+      }
+      if (url.endsWith('/me')) return jsonResponse(200, user);
+      if (url.endsWith('/me/sessions')) return jsonResponse(200, { items: [] });
+      if (url.endsWith('/themes') || url.endsWith('/admin/themes')) {
+        return jsonResponse(200, { items: [] });
+      }
+      if (url.endsWith('/challenges') || url.endsWith('/admin/challenges')) {
+        return jsonResponse(200, { items: [], nextCursor: null });
+      }
+      if (url.endsWith('/leaderboards/players')) {
+        return jsonResponse(200, { items: [], nextCursor: null });
+      }
+      return jsonResponse(204);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<App />);
+
+    expect(await screen.findByRole('button', { name: 'Administration' })).toBeTruthy();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/me/permissions'))).toBe(true);
+  });
+
   it('shows a neutral password-reset confirmation', async () => {
     vi.stubGlobal('fetch', mockAnonymous());
     render(<App />);

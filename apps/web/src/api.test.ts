@@ -99,4 +99,60 @@ describe('same-origin API client', () => {
       /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
     );
   });
+
+  it('uses the documented Phase 1 paths, query parameters, and admin payloads', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (url: string) =>
+      url.endsWith('/admin/challenges/challenge-id')
+        ? response(204)
+        : response(200, { items: [], nextCursor: null }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const themeInput = { name: 'Tableaux', slug: 'tableaux', description: 'Tri' };
+    const challengeInput = {
+      themeId: 'theme-id',
+      slug: 'tri',
+      title: 'Trier',
+      statement: 'Énoncé',
+      difficulty: 2,
+      basePoints: 100,
+      perfMax: 50,
+      optimalCpuMs: 100,
+      maxCpuMs: 1000,
+      languages: ['javascript'],
+      limits: { cpuTimeMs: 1000, memoryMb: 128, wallTimeMs: 2000, outputBytes: 65536 },
+      visibleTests: [],
+      hiddenTests: [],
+    };
+
+    await api.getMyPermissions();
+    await api.getThemes();
+    await api.getChallenges({ theme: 'tableaux', difficulty: 2, cursor: 'next', limit: 5 });
+    await api.getChallenge('challenge-id');
+    await api.getPlayerLeaderboard({ cursor: 'rank-2', limit: 10 });
+    await api.getAdminThemes();
+    await api.createTheme(themeInput);
+    await api.updateTheme('theme-id', themeInput);
+    await api.getAdminChallenges();
+    await api.createChallenge(challengeInput);
+    await api.updateChallenge('challenge-id', challengeInput);
+    await api.archiveChallenge('challenge-id');
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      '/api/v1/me/permissions',
+      '/api/v1/themes',
+      '/api/v1/challenges?theme=tableaux&difficulty=2&cursor=next&limit=5',
+      '/api/v1/challenges/challenge-id',
+      '/api/v1/leaderboards/players?cursor=rank-2&limit=10',
+      '/api/v1/admin/themes',
+      '/api/v1/admin/themes',
+      '/api/v1/admin/themes/theme-id',
+      '/api/v1/admin/challenges',
+      '/api/v1/admin/challenges',
+      '/api/v1/admin/challenges/challenge-id',
+      '/api/v1/admin/challenges/challenge-id',
+    ]);
+    expect(JSON.parse(String((fetchMock.mock.calls[6]?.[1] as RequestInit).body))).toEqual(themeInput);
+    expect(JSON.parse(String((fetchMock.mock.calls[10]?.[1] as RequestInit).body))).toEqual(challengeInput);
+    expect((fetchMock.mock.calls[11]?.[1] as RequestInit).method).toBe('DELETE');
+  });
 });
