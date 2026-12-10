@@ -214,7 +214,9 @@ export class UsersService {
         await transaction.session.deleteMany({ where: { userId: user.id } });
         await transaction.authToken.deleteMany({ where: { userId: user.id } });
         await transaction.userRole.deleteMany({ where: { userId: user.id } });
-        await transaction.loginThrottle.deleteMany({ where: { userId: user.id } });
+        await transaction.loginThrottle.deleteMany({
+          where: { userId: user.id },
+        });
         await transaction.user.update({
           where: { id: user.id },
           data: {
@@ -226,6 +228,7 @@ export class UsersService {
             passwordHash: `deleted-${randomUUID()}`,
             status: 'suspended',
             deletionRequestedAt: new Date(),
+            deletionScheduledAt: null,
           },
         });
       });
@@ -253,7 +256,7 @@ export class UsersService {
     const items = hasMore ? users.slice(0, limit) : users;
     return {
       items,
-      nextCursor: hasMore ? items.at(-1)?.id ?? null : null,
+      nextCursor: hasMore ? (items.at(-1)?.id ?? null) : null,
     };
   }
 }

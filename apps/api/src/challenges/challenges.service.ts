@@ -4,6 +4,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { createHmac } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { IdempotencyService } from '../auth/idempotency.service';
@@ -18,6 +19,10 @@ import {
   ThemeInputDto,
   ThemePatchDto,
 } from './challenge.dto';
+
+type AdminChallenge = Prisma.ChallengeGetPayload<{
+  include: { theme: true };
+}>;
 
 @Injectable()
 export class ChallengesService {
@@ -53,7 +58,10 @@ export class ChallengesService {
     const items = await this.prisma.challenge.findMany({
       where: {
         status: 'published',
-        ...(query.theme ? { theme: { slug: query.theme } } : {}),
+        theme: {
+          status: 'published',
+          ...(query.theme ? { slug: query.theme } : {}),
+        },
         ...(query.difficulty ? { difficulty: query.difficulty } : {}),
         ...(query.cursor ? { id: { gt: query.cursor } } : {}),
       },
@@ -76,13 +84,13 @@ export class ChallengesService {
           slug: challenge.theme.slug,
         },
       })),
-      nextCursor: hasMore ? page[page.length - 1]?.id ?? null : null,
+      nextCursor: hasMore ? (page[page.length - 1]?.id ?? null) : null,
     };
   }
 
   async getChallenge(id: string) {
     const challenge = await this.prisma.challenge.findFirst({
-      where: { id, status: 'published' },
+      where: { id, status: 'published', theme: { status: 'published' } },
       include: { theme: true },
     });
     if (!challenge) throw new NotFoundException();
@@ -99,14 +107,20 @@ export class ChallengesService {
       statement: challenge.statement,
       difficulty: challenge.difficulty,
       basePoints: challenge.basePoints,
-      theme: { id: challenge.theme.id, name: challenge.theme.name, slug: challenge.theme.slug },
+      theme: {
+        id: challenge.theme.id,
+        name: challenge.theme.name,
+        slug: challenge.theme.slug,
+      },
       languages: challenge.languages,
       limits,
     };
   }
 
   async adminListThemes() {
-    const themes = await this.prisma.theme.findMany({ orderBy: { name: 'asc' } });
+    const themes = await this.prisma.theme.findMany({
+      orderBy: { name: 'asc' },
+    });
     return { items: themes };
   }
 
@@ -127,11 +141,15 @@ export class ChallengesService {
       include: { theme: true },
       orderBy: { createdAt: 'desc' },
     });
-    return { items: challenges.map((challenge) => this.adminChallengeView(challenge)) };
+    return {
+      items: challenges.map((challenge) => this.adminChallengeView(challenge)),
+    };
   }
 
   async createChallenge(input: ChallengeInputDto) {
-    const theme = await this.prisma.theme.findUnique({ where: { id: input.themeId } });
+    const theme = await this.prisma.theme.findUnique({
+      where: { id: input.themeId },
+    });
     if (!theme) throw new NotFoundException();
     const hidden = encryptJson(input.hiddenTests);
     return this.prisma.challenge.create({
@@ -146,8 +164,18 @@ export class ChallengesService {
         optimalCpuMs: input.optimalCpuMs,
         maxCpuMs: input.maxCpuMs,
         languages: input.languages,
-        limits: input.limits,
-        visibleTests: input.visibleTests,
+        limits: {
+          cpuTimeMs: input.limits.cpuTimeMs,
+          memoryMb: input.limits.memoryMb,
+          wallTimeMs: input.limits.wallTimeMs,
+          outputBytes: input.limits.outputBytes,
+        },
+        visibleTests: input.visibleTests.map(
+          ({ input: testInput, expected }) => ({
+            input: testInput,
+            expected,
+          }),
+        ),
         hiddenTestsCiphertext: hidden.ciphertext,
         hiddenTestsIv: hidden.iv,
         hiddenTestsTag: hidden.tag,
@@ -160,22 +188,53 @@ export class ChallengesService {
     const existing = await this.prisma.challenge.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException();
     let hidden: ReturnType<typeof encryptJson> | undefined;
-    if (input.hiddenTests !== undefined) hidden = encryptJson(input.hiddenTests);
+    if (input.hiddenTests !== undefined)
+      hidden = encryptJson(input.hiddenTests);
     return this.prisma.challenge.update({
       where: { id },
       data: {
-        ...(input.themeId !== undefined ? { themeId: input.themeId } : {}),
+        ...(input.themeId !== undefined
+          ? { theme: { connect: { id: input.themeId } } }
+          : {}),
         ...(input.slug !== undefined ? { slug: input.slug } : {}),
         ...(input.title !== undefined ? { title: input.title } : {}),
-        ...(input.statement !== undefined ? { statement: input.statement } : {}),
-        ...(input.difficulty !== undefined ? { difficulty: input.difficulty } : {}),
-        ...(input.basePoints !== undefined ? { basePoints: input.basePoints } : {}),
+        ...(input.statement !== undefined
+          ? { statement: input.statement }
+          : {}),
+        ...(input.difficulty !== undefined
+          ? { difficulty: input.difficulty }
+          : {}),
+        ...(input.basePoints !== undefined
+          ? { basePoints: input.basePoints }
+          : {}),
         ...(input.perfMax !== undefined ? { perfMax: input.perfMax } : {}),
-        ...(input.optimalCpuMs !== undefined ? { optimalCpuMs: input.optimalCpuMs } : {}),
+        ...(input.optimalCpuMs !== undefined
+          ? { optimalCpuMs: input.optimalCpuMs }
+          : {}),
         ...(input.maxCpuMs !== undefined ? { maxCpuMs: input.maxCpuMs } : {}),
-        ...(input.languages !== undefined ? { languages: input.languages } : {}),
-        ...(input.limits !== undefined ? { limits: input.limits } : {}),
-        ...(input.visibleTests !== undefined ? { visibleTests: input.visibleTests } : {}),
+        ...(input.languages !== undefined
+          ? { languages: input.languages }
+          : {}),
+        ...(input.limits !== undefined
+          ? {
+              limits: {
+                cpuTimeMs: input.limits.cpuTimeMs,
+                memoryMb: input.limits.memoryMb,
+                wallTimeMs: input.limits.wallTimeMs,
+                outputBytes: input.limits.outputBytes,
+              },
+            }
+          : {}),
+        ...(input.visibleTests !== undefined
+          ? {
+              visibleTests: input.visibleTests.map(
+                ({ input: testInput, expected }) => ({
+                  input: testInput,
+                  expected,
+                }),
+              ),
+            }
+          : {}),
         ...(hidden
           ? {
               hiddenTestsCiphertext: hidden.ciphertext,
@@ -193,7 +252,10 @@ export class ChallengesService {
   async archiveChallenge(id: string) {
     const existing = await this.prisma.challenge.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException();
-    return this.prisma.challenge.update({ where: { id }, data: { status: 'archived' } });
+    return this.prisma.challenge.update({
+      where: { id },
+      data: { status: 'archived' },
+    });
   }
 
   async submit(
@@ -224,13 +286,17 @@ export class ChallengesService {
       .update(`submission\0${challengeId}\0${userId}\0${idempotencyKey}`)
       .digest();
     const scope = `submission:${challengeId}:${userId}`;
-    const payload = JSON.stringify({ language: input.language, source: input.source });
+    const payload = JSON.stringify({
+      language: input.language,
+      source: input.source,
+    });
     const claim = await this.idempotency.claim(scope, idempotencyKey, payload);
     if (claim === 'replay') {
       const replay = await this.prisma.submission.findFirst({
         where: { userId, challengeId, idempotencyKeyHash: keyHash },
       });
-      if (!replay) throw new ConflictException({ code: 'IDEMPOTENCY_REPLAY_MISSING' });
+      if (!replay)
+        throw new ConflictException({ code: 'IDEMPOTENCY_REPLAY_MISSING' });
       return this.submissionView(replay);
     }
 
@@ -290,7 +356,10 @@ export class ChallengesService {
         submissionId: submission.id,
         language: input.language,
         source: input.source,
-        hiddenTests: evaluationCases as Array<{ input: string; expected: string }>,
+        hiddenTests: evaluationCases as Array<{
+          input: string;
+          expected: string;
+        }>,
         limits,
       });
       const allPassed =
@@ -332,7 +401,10 @@ export class ChallengesService {
 
   async leaderboard(cursor: string | undefined, limit: number) {
     const rows = await this.prisma.playerBestScore.findMany();
-    const totals = new Map<string, { userId: string; username: string; score: number }>();
+    const totals = new Map<
+      string,
+      { userId: string; username: string; score: number }
+    >();
     for (const row of rows) {
       const current = totals.get(row.userId);
       totals.set(row.userId, {
@@ -342,16 +414,23 @@ export class ChallengesService {
       });
     }
     const sorted = [...totals.values()].sort(
-      (a, b) => b.score - a.score || a.username.localeCompare(b.username) || a.userId.localeCompare(b.userId),
+      (a, b) =>
+        b.score - a.score ||
+        a.username.localeCompare(b.username) ||
+        a.userId.localeCompare(b.userId),
     );
-    const start = cursor ? Math.max(0, sorted.findIndex((item) => item.userId === cursor) + 1) : 0;
+    const start = cursor
+      ? Math.max(0, sorted.findIndex((item) => item.userId === cursor) + 1)
+      : 0;
     const page = sorted.slice(start, start + limit);
     const hasMore = start + limit < sorted.length;
     let previousScore: number | undefined;
     let previousRank = 0;
     return {
       items: page.map((item) => {
-        const sortedIndex = sorted.findIndex((entry) => entry.userId === item.userId);
+        const sortedIndex = sorted.findIndex(
+          (entry) => entry.userId === item.userId,
+        );
         if (previousScore !== item.score) {
           previousScore = item.score;
           previousRank = sortedIndex + 1;
@@ -363,7 +442,7 @@ export class ChallengesService {
           score: item.score,
         };
       }),
-      nextCursor: hasMore ? page[page.length - 1]?.userId ?? null : null,
+      nextCursor: hasMore ? (page[page.length - 1]?.userId ?? null) : null,
     };
   }
 
@@ -372,17 +451,25 @@ export class ChallengesService {
       where: { id: userId },
       include: {
         roles: {
-          include: { role: { include: { permissions: { include: { permission: true } } } } },
+          include: {
+            role: {
+              include: { permissions: { include: { permission: true } } },
+            },
+          },
         },
       },
     });
     if (!user) throw new NotFoundException();
     return {
-      permissions: [...new Set(
-        user.roles.flatMap((role) =>
-          role.role.permissions.map((permission) => permission.permission.code),
+      permissions: [
+        ...new Set(
+          user.roles.flatMap((role) =>
+            role.role.permissions.map(
+              (permission) => permission.permission.code,
+            ),
+          ),
         ),
-      )].sort(),
+      ].sort(),
     };
   }
 
@@ -433,20 +520,24 @@ export class ChallengesService {
           challengeId,
           submissionId,
           score,
-          username: identityHidden ? 'Joueur supprimé' : user?.username ?? 'Joueur supprimé',
+          username: identityHidden
+            ? 'Joueur supprimé'
+            : (user?.username ?? 'Joueur supprimé'),
           identityHidden,
         },
         update: {
           submissionId,
           score,
-          username: identityHidden ? 'Joueur supprimé' : user?.username ?? 'Joueur supprimé',
+          username: identityHidden
+            ? 'Joueur supprimé'
+            : (user?.username ?? 'Joueur supprimé'),
           identityHidden,
         },
       });
     }
   }
 
-  private adminChallengeView(challenge: any) {
+  private adminChallengeView(challenge: AdminChallenge) {
     return {
       id: challenge.id,
       themeId: challenge.themeId,

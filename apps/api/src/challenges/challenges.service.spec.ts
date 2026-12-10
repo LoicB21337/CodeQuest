@@ -27,9 +27,7 @@ describe('ChallengesService public contract', () => {
       {} as never,
       {} as never,
     );
-    await expect(
-      service.listChallenges({ limit: 25 }),
-    ).resolves.toMatchObject({
+    await expect(service.listChallenges({ limit: 25 })).resolves.toMatchObject({
       items: [
         {
           theme: {
@@ -40,10 +38,19 @@ describe('ChallengesService public contract', () => {
         },
       ],
     });
+    expect(prisma.challenge.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          status: 'published',
+          theme: { status: 'published' },
+        }),
+      }),
+    );
   });
 
   it('allows admin theme creation to publish explicitly and defaults to draft', async () => {
-    const create = jest.fn()
+    const create = jest
+      .fn()
       .mockResolvedValueOnce({ status: 'published' })
       .mockResolvedValueOnce({ status: 'draft' });
     const prisma = { theme: { create } };
@@ -158,14 +165,12 @@ describe('ChallengesService public contract', () => {
       complete: jest.fn().mockResolvedValue(undefined),
     };
     const runner = {
-      execute: jest
-        .fn()
-        .mockRejectedValue(
-          new ServiceUnavailableException({
-            code: 'RUNNER_UNAVAILABLE',
-            message: 'runner unavailable',
-          }),
-        ),
+      execute: jest.fn().mockRejectedValue(
+        new ServiceUnavailableException({
+          code: 'RUNNER_UNAVAILABLE',
+          message: 'runner unavailable',
+        }),
+      ),
     };
     const service = new ChallengesService(
       prisma as never,

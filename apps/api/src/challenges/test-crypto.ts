@@ -1,8 +1,4 @@
-import {
-  createCipheriv,
-  createDecipheriv,
-  randomBytes,
-} from 'node:crypto';
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { ServiceUnavailableException } from '@nestjs/common';
 
 export function encryptionKey(): Buffer {
@@ -27,23 +23,31 @@ export function encryptionKey(): Buffer {
 }
 
 export function encryptJson(value: unknown): {
-  ciphertext: Uint8Array;
-  iv: Uint8Array;
-  tag: Uint8Array;
+  ciphertext: Uint8Array<ArrayBuffer>;
+  iv: Uint8Array<ArrayBuffer>;
+  tag: Uint8Array<ArrayBuffer>;
 } {
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', encryptionKey(), iv);
   const plaintext = Buffer.from(JSON.stringify(value), 'utf8');
   const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
-  return { ciphertext, iv, tag: cipher.getAuthTag() };
+  return {
+    ciphertext: new Uint8Array(ciphertext),
+    iv: new Uint8Array(iv),
+    tag: new Uint8Array(cipher.getAuthTag()),
+  };
 }
 
 export function decryptJson(
-  ciphertext: Uint8Array,
-  iv: Uint8Array,
-  tag: Uint8Array,
+  ciphertext: Uint8Array<ArrayBufferLike>,
+  iv: Uint8Array<ArrayBufferLike>,
+  tag: Uint8Array<ArrayBufferLike>,
 ): unknown {
-  const decipher = createDecipheriv('aes-256-gcm', encryptionKey(), Buffer.from(iv));
+  const decipher = createDecipheriv(
+    'aes-256-gcm',
+    encryptionKey(),
+    Buffer.from(iv),
+  );
   decipher.setAuthTag(Buffer.from(tag));
   const plaintext = Buffer.concat([
     decipher.update(Buffer.from(ciphertext)),

@@ -907,8 +907,14 @@ components:
             memoryMb: { type: integer, minimum: 1 }
             wallTimeMs: { type: integer, minimum: 1 }
             outputBytes: { type: integer, minimum: 1 }
-        visibleTests: { type: array, items: {} }
-        hiddenTests: { type: array, items: {}, description: "Encrypted at rest and never returned to clients." }
+        visibleTests:
+          type: array
+          items: { $ref: "#/components/schemas/TestCase" }
+        hiddenTests:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/TestCase" }
+          description: "Encrypted at rest and never returned to clients."
         status: { type: string, enum: [draft, published, archived] }
     ChallengePatch:
       type: object
@@ -932,9 +938,22 @@ components:
             memoryMb: { type: integer, minimum: 1 }
             wallTimeMs: { type: integer, minimum: 1 }
             outputBytes: { type: integer, minimum: 1 }
-        visibleTests: { type: array, items: {} }
-        hiddenTests: { type: array, items: {}, description: "Encrypted at rest and omitted means it remains unchanged." }
+        visibleTests:
+          type: array
+          items: { $ref: "#/components/schemas/TestCase" }
+        hiddenTests:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/TestCase" }
+          description: "Encrypted at rest and omitted means it remains unchanged."
         status: { type: string, enum: [draft, published, archived] }
+    TestCase:
+      type: object
+      additionalProperties: false
+      required: [input, expected]
+      properties:
+        input: { type: string }
+        expected: { type: string }
     RegistrationRequest:
       type: object
       additionalProperties: false

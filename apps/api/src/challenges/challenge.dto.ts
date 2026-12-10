@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMinSize,
   IsArray,
   IsIn,
   IsInt,
@@ -79,6 +80,14 @@ export class LimitsDto {
   outputBytes!: number;
 }
 
+export class TestCaseDto {
+  @IsString()
+  input!: string;
+
+  @IsString()
+  expected!: string;
+}
+
 export class ChallengeInputDto {
   @IsUUID()
   themeId!: string;
@@ -125,10 +134,15 @@ export class ChallengeInputDto {
   limits!: LimitsDto;
 
   @IsArray()
-  visibleTests!: unknown[];
+  @ValidateNested({ each: true })
+  @Type(() => TestCaseDto)
+  visibleTests!: TestCaseDto[];
 
   @IsArray()
-  hiddenTests!: unknown[];
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => TestCaseDto)
+  hiddenTests!: TestCaseDto[];
 
   @IsOptional()
   @IsIn(['draft', 'published', 'archived'])
@@ -182,10 +196,15 @@ export class ChallengePatchDto {
   limits?: LimitsDto;
   @IsOptional()
   @IsArray()
-  visibleTests?: unknown[];
+  @ValidateNested({ each: true })
+  @Type(() => TestCaseDto)
+  visibleTests?: TestCaseDto[];
   @IsOptional()
   @IsArray()
-  hiddenTests?: unknown[];
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => TestCaseDto)
+  hiddenTests?: TestCaseDto[];
   @IsOptional()
   @IsIn(['draft', 'published', 'archived'])
   status?: 'draft' | 'published' | 'archived';

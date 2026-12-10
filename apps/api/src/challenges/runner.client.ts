@@ -122,7 +122,7 @@ export class RunnerClient {
           message: 'The isolated challenge runner returned an error.',
         });
       }
-      rawText = await response.text();
+      rawText = await this.readResponseText(response);
     } catch (error) {
       if (error instanceof ServiceUnavailableException) throw error;
       throw new ServiceUnavailableException({
@@ -148,13 +148,16 @@ export class RunnerClient {
         message: 'The isolated challenge runner returned an invalid response.',
       });
     }
-    if (!this.isRecord(body) || !this.hasExactKeys(body, [
-      'version',
-      'status',
-      'testsPassed',
-      'totalTests',
-      'cpuTimeMs',
-    ])) {
+    if (
+      !this.isRecord(body) ||
+      !this.hasExactKeys(body, [
+        'version',
+        'status',
+        'testsPassed',
+        'totalTests',
+        'cpuTimeMs',
+      ])
+    ) {
       throw new ServiceUnavailableException({
         code: 'RUNNER_INVALID_RESPONSE',
         message: 'The isolated challenge runner returned an invalid response.',
@@ -263,9 +266,48 @@ export class RunnerClient {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
   }
 
-  private hasExactKeys(value: Record<string, unknown>, expected: string[]): boolean {
+  private async readResponseText(response: Response): Promise<string> {
+    const reader = response.body?.getReader();
+    if (!reader) {
+      throw new ServiceUnavailableException({
+        code: 'RUNNER_INVALID_RESPONSE',
+        message: 'The isolated challenge runner returned an invalid response.',
+      });
+    }
+
+    const chunks: Buffer[] = [];
+    let totalBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > 4096) {
+          await reader.cancel();
+          throw new ServiceUnavailableException({
+            code: 'RUNNER_INVALID_RESPONSE',
+            message: 'The isolated challenge runner response is too large.',
+          });
+        }
+        chunks.push(Buffer.from(value));
+      }
+    } finally {
+      reader.releaseLock();
+    }
+
+    return new TextDecoder('utf-8', { fatal: true }).decode(
+      Buffer.concat(chunks, totalBytes),
+    );
+  }
+
+  private hasExactKeys(
+    value: Record<string, unknown>,
+    expected: string[],
+  ): boolean {
     const keys = Object.keys(value);
-    return keys.length === expected.length &&
-      keys.every((key) => expected.includes(key));
+    return (
+      keys.length === expected.length &&
+      keys.every((key) => expected.includes(key))
+    );
   }
 }

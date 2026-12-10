@@ -84,7 +84,9 @@ describe('UsersService', () => {
 
   it('purges identity and submissions while rekeying preserved scores to an opaque player', async () => {
     const tx = {
-      playerBestScore: { updateMany: jest.fn().mockResolvedValue({ count: 2 }) },
+      playerBestScore: {
+        updateMany: jest.fn().mockResolvedValue({ count: 2 }),
+      },
       submission: { deleteMany: jest.fn().mockResolvedValue({ count: 3 }) },
       session: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
       authToken: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
@@ -101,8 +103,8 @@ describe('UsersService', () => {
           },
         ]),
       },
-      $transaction: jest.fn((callback: (value: typeof tx) => Promise<unknown>) =>
-        callback(tx),
+      $transaction: jest.fn(
+        (callback: (value: typeof tx) => Promise<unknown>) => callback(tx),
       ),
     };
     const users = new UsersService(
@@ -121,6 +123,11 @@ describe('UsersService', () => {
           username: 'Joueur supprimé',
           identityHidden: true,
         }),
+      }),
+    );
+    expect(tx.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ deletionScheduledAt: null }),
       }),
     );
   });
