@@ -50,10 +50,22 @@ export interface Theme {
   challengeCount: number;
 }
 
+export type AdminContentStatus = 'draft' | 'published' | 'archived';
+
+export interface AdminTheme {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  challengeCount?: number;
+  status?: AdminContentStatus;
+}
+
 export interface ThemeInput {
   name: string;
   slug: string;
   description: string;
+  status?: AdminContentStatus;
 }
 
 export interface ChallengeLimits {
@@ -119,7 +131,10 @@ export interface ChallengeInput {
   limits: ChallengeLimits;
   visibleTests: unknown[];
   hiddenTests: unknown[];
+  status?: AdminContentStatus;
 }
+
+export type ChallengePatchInput = Partial<ChallengeInput>;
 
 export interface AdminChallenge {
   id: string;
@@ -136,7 +151,7 @@ export interface AdminChallenge {
   optimalCpuMs?: number;
   maxCpuMs?: number;
   visibleTests?: unknown[];
-  hiddenTests?: unknown[];
+  status?: AdminContentStatus;
 }
 
 export interface ApiErrorDetails {
@@ -328,16 +343,16 @@ export const api = {
     return request<Page<LeaderboardEntry>>(`/leaderboards/players${suffix}`);
   },
   getAdminThemes() {
-    return request<{ items: Theme[] }>('/admin/themes');
+    return request<{ items: AdminTheme[] }>('/admin/themes');
   },
   createTheme(input: ThemeInput) {
-    return request<Theme>('/admin/themes', {
+    return request<AdminTheme>('/admin/themes', {
       method: 'POST',
       body: jsonBody(input),
     });
   },
   updateTheme(id: string, input: ThemeInput) {
-    return request<Theme>(`/admin/themes/${encodeURIComponent(id)}`, {
+    return request<AdminTheme>(`/admin/themes/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: jsonBody(input),
     });
@@ -351,7 +366,7 @@ export const api = {
       body: jsonBody(input),
     });
   },
-  updateChallenge(id: string, input: ChallengeInput) {
+  updateChallenge(id: string, input: ChallengePatchInput) {
     return request<AdminChallenge>(`/admin/challenges/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: jsonBody(input),

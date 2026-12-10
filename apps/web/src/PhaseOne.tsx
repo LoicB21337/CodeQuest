@@ -3,18 +3,22 @@ import {
   api,
   ApiError,
   type AdminChallenge,
+  type AdminContentStatus,
+  type AdminTheme,
   type Challenge,
   type ChallengeInput,
+  type ChallengePatchInput,
   type ChallengeLimits,
   type LeaderboardEntry,
   type Theme,
+  type ThemeInput,
 } from './api';
 import { Panel } from './components';
 
 type View = 'catalog' | 'leaderboard' | 'admin';
 type ChallengeInputFields = Omit<ChallengeInput, 'themeId' | 'languages' | 'limits' | 'visibleTests' | 'hiddenTests'>;
 
-const emptyTheme = { name: '', slug: '', description: '' };
+const emptyTheme: ThemeInput = { name: '', slug: '', description: '', status: 'draft' };
 const emptyChallenge: ChallengeInputFields = {
   slug: '',
   title: '',
@@ -24,6 +28,7 @@ const emptyChallenge: ChallengeInputFields = {
   perfMax: 0,
   optimalCpuMs: 100,
   maxCpuMs: 1000,
+  status: 'draft',
 };
 const emptyLimits: ChallengeLimits = {
   cpuTimeMs: 1000,
@@ -37,17 +42,6 @@ function messageFor(error: unknown): string {
     return 'Le service d’évaluation est indisponible. Votre solution n’a pas été évaluée.';
   }
   return 'Impossible de charger ces informations. Réessayez plus tard.';
-}
-
-function cancelChallengeEdit() {
-  setEditingChallengeId('');
-  setExistingHiddenTestsAvailable(true);
-  setChallengeThemeId('');
-  setChallengeForm(emptyChallenge);
-  setChallengeLanguages('javascript');
-  setChallengeLimits(emptyLimits);
-  setVisibleTestsJson('[]');
-  setHiddenTestsJson('[]');
 }
 
 export function PhaseOne({
@@ -80,21 +74,30 @@ export function PhaseOne({
   const [leaderboardCursor, setLeaderboardCursor] = useState<string | null>(null);
   const [leaderboardLoading, setLeaderboardLoading] = useState(false);
   const [leaderboardError, setLeaderboardError] = useState('');
-  const [adminThemes, setAdminThemes] = useState<Theme[]>([]);
+  const [adminThemes, setAdminThemes] = useState<AdminTheme[]>([]);
   const [adminChallenges, setAdminChallenges] = useState<AdminChallenge[]>([]);
   const [adminError, setAdminError] = useState('');
   const [adminMessage, setAdminMessage] = useState('');
-  const [themeForm, setThemeForm] = useState(emptyTheme);
+  const [themeForm, setThemeForm] = useState<ThemeInput>(emptyTheme);
   const [editingThemeId, setEditingThemeId] = useState('');
   const [challengeForm, setChallengeForm] = useState<ChallengeInputFields>(emptyChallenge);
   const [challengeLanguages, setChallengeLanguages] = useState('javascript');
   const [challengeLimits, setChallengeLimits] = useState<ChallengeLimits>(emptyLimits);
   const [visibleTestsJson, setVisibleTestsJson] = useState('[]');
-  const [hiddenTestsJson, setHiddenTestsJson] = useState('[]');
+  const [hiddenTestsJson, setHiddenTestsJson] = useState('');
   const [editingChallengeId, setEditingChallengeId] = useState('');
-  const [existingHiddenTestsAvailable, setExistingHiddenTestsAvailable] = useState(true);
   const [challengeThemeId, setChallengeThemeId] = useState('');
   const canWrite = isAuthenticated && permissionsLoaded && permissions.includes('challenge:write');
+
+  function cancelChallengeEdit() {
+    setEditingChallengeId('');
+    setChallengeThemeId('');
+    setChallengeForm(emptyChallenge);
+    setChallengeLanguages('javascript');
+    setChallengeLimits(emptyLimits);
+    setVisibleTestsJson('[]');
+    setHiddenTestsJson('');
+  }
 
   useEffect(() => {
     let active = true;
@@ -279,43 +282,52 @@ export function PhaseOne({
     event.preventDefault();
     setAdminError('');
     setAdminMessage('');
-    if (editingChallengeId && !existingHiddenTestsAvailable) {
-      setAdminError('Modification impossible : l’API ne fournit pas les tests cachés existants.');
-      return;
-    }
-    let visibleTests: unknown;
-    let hiddenTests: unknown;
+    let visibleTests: unknown[];
+    let hiddenTests: unknown[] | undefined;
     try {
-      visibleTests = JSON.parse(visibleTestsJson);
-      hiddenTests = JSON.parse(hiddenTestsJson);
-      if (!Array.isArray(visibleTests) || !Array.isArray(hiddenTests)) throw new Error('Tests must be arrays');
+      const parsedVisibleTests: unknown = JSON.parse(visibleTestsJson);
+      if (!Array.isArray(parsedVisibleTests)) throw new Error('Visible tests must be an array');
+      visibleTests = parsedVisibleTests;
+      if (hiddenTestsJson.trim()) {
+        const parsedHiddenTests: unknown = JSON.parse(hiddenTestsJson);
+        if (!Array.isArray(parsedHiddenTests)) throw new Error('Hidden tests must be an array');
+        hiddenTests = parsedHiddenTests;
+      }
     } catch {
       setAdminError('Les jeux de tests doivent être des tableaux JSON valides.');
       return;
     }
-    const input: ChallengeInput = {
+    if (!editingChallengeId && (!hiddenTests || hiddenTests.length === 0)) {
+      setAdminError('Ajoutez au moins un test caché avant de créer le défi.');
+      return;
+    }
+    const input = {
       ...challengeForm,
       themeId: challengeThemeId,
       languages: challengeLanguages.split(',').map((item) => item.trim()).filter(Boolean),
       limits: { ...challengeLimits, cpuTimeMs: challengeForm.maxCpuMs },
       visibleTests,
-      hiddenTests,
     };
     if (input.languages.length === 0) {
       setAdminError('Ajoutez au moins un langage autorisé.');
       return;
     }
     try {
-      if (editingChallengeId) await api.updateChallenge(editingChallengeId, input);
-      else await api.createChallenge(input);
+      if (editingChallengeId) {
+        const patch: ChallengePatchInput = { ...input };
+        if (hiddenTests !== undefined) patch.hiddenTests = hiddenTests;
+        await api.updateChallenge(editingChallengeId, patch);
+      } else {
+        const createInput: ChallengeInput = { ...input, hiddenTests: hiddenTests! };
+        await api.createChallenge(createInput);
+      }
       setChallengeForm(emptyChallenge);
       setEditingChallengeId('');
-      setExistingHiddenTestsAvailable(true);
       setChallengeThemeId('');
       setChallengeLanguages('javascript');
       setChallengeLimits(emptyLimits);
       setVisibleTestsJson('[]');
-      setHiddenTestsJson('[]');
+      setHiddenTestsJson('');
       setAdminMessage('Le défi a été enregistré.');
       await loadAdminLists();
     } catch {
@@ -323,21 +335,43 @@ export function PhaseOne({
     }
   }
 
-  async function archiveChallenge(id: string) {
+  async function setThemeStatus(theme: AdminTheme, status: AdminContentStatus) {
     setAdminError('');
     setAdminMessage('');
     try {
-      await api.archiveChallenge(id);
-      setAdminMessage('Le défi a été archivé.');
+      await api.updateTheme(theme.id, {
+        name: theme.name,
+        slug: theme.slug,
+        description: theme.description,
+        status,
+      });
+      setAdminMessage('L’état de la thématique a été mis à jour.');
       await loadAdminLists();
     } catch {
-      setAdminError('Le défi n’a pas pu être archivé.');
+      setAdminError('L’état de la thématique n’a pas pu être mis à jour.');
     }
   }
 
-  function editTheme(theme: Theme) {
+  async function setChallengeStatus(id: string, status: AdminContentStatus) {
+    setAdminError('');
+    setAdminMessage('');
+    try {
+      await api.updateChallenge(id, { status });
+      setAdminMessage('L’état du défi a été mis à jour.');
+      await loadAdminLists();
+    } catch {
+      setAdminError('L’état du défi n’a pas pu être mis à jour.');
+    }
+  }
+
+  function editTheme(theme: AdminTheme) {
     setEditingThemeId(theme.id);
-    setThemeForm({ name: theme.name, slug: theme.slug, description: theme.description });
+    setThemeForm({
+      name: theme.name,
+      slug: theme.slug,
+      description: theme.description,
+      status: theme.status ?? 'draft',
+    });
   }
 
   function editChallenge(challenge: AdminChallenge) {
@@ -352,12 +386,12 @@ export function PhaseOne({
       perfMax: challenge.perfMax ?? 0,
       optimalCpuMs: challenge.optimalCpuMs ?? 100,
       maxCpuMs: challenge.maxCpuMs ?? challenge.limits?.cpuTimeMs ?? 1000,
+      status: challenge.status ?? 'draft',
     });
     setChallengeLanguages(challenge.languages?.join(', ') || 'javascript');
     setChallengeLimits(challenge.limits ?? emptyLimits);
-    setExistingHiddenTestsAvailable(Array.isArray(challenge.hiddenTests));
     setVisibleTestsJson(JSON.stringify(challenge.visibleTests ?? [], null, 2));
-    setHiddenTestsJson(JSON.stringify(challenge.hiddenTests ?? [], null, 2));
+    setHiddenTestsJson('');
   }
 
   return (
@@ -511,11 +545,34 @@ export function PhaseOne({
               <input id="admin-theme-slug" value={themeForm.slug} onChange={(event) => setThemeForm({ ...themeForm, slug: event.target.value })} required />
               <label htmlFor="admin-theme-description">Description</label>
               <textarea id="admin-theme-description" value={themeForm.description} onChange={(event) => setThemeForm({ ...themeForm, description: event.target.value })} required rows={3} />
+              <label htmlFor="admin-theme-status">État de la thématique</label>
+              <select id="admin-theme-status" value={themeForm.status ?? 'draft'} onChange={(event) => setThemeForm({ ...themeForm, status: event.target.value as AdminContentStatus })}>
+                <option value="draft">Brouillon</option>
+                <option value="published">Publié</option>
+                <option value="archived">Archivé</option>
+              </select>
               <button className="button button--primary" type="submit">{editingThemeId ? 'Enregistrer la thématique' : 'Créer une thématique'}</button>
               {editingThemeId && <button className="button button--secondary" type="button" onClick={() => { setEditingThemeId(''); setThemeForm(emptyTheme); }}>Annuler la modification</button>}
             </form>
             <ul className="admin-list">
-              {adminThemes.map((theme) => <li key={theme.id}>{theme.name}<button className="text-button" type="button" onClick={() => editTheme(theme)}>Modifier</button></li>)}
+              {adminThemes.map((theme) => (
+                <li key={theme.id}>
+                  {theme.name}
+                  <span>
+                    <span className="badge">{theme.status ?? 'draft'}</span>
+                    <select
+                      aria-label={`État de la thématique ${theme.name}`}
+                      value={theme.status ?? 'draft'}
+                      onChange={(event) => void setThemeStatus(theme, event.target.value as AdminContentStatus)}
+                    >
+                      <option value="draft">Brouillon</option>
+                      <option value="published">Publié</option>
+                      <option value="archived">Archivé</option>
+                    </select>
+                    <button className="text-button" type="button" onClick={() => editTheme(theme)}>Modifier</button>
+                  </span>
+                </li>
+              ))}
             </ul>
           </Panel>
           <Panel className="admin-panel">
@@ -532,6 +589,12 @@ export function PhaseOne({
               <input id="admin-challenge-slug" value={challengeForm.slug} onChange={(event) => setChallengeForm({ ...challengeForm, slug: event.target.value })} required />
               <label htmlFor="admin-challenge-statement">Énoncé</label>
               <textarea id="admin-challenge-statement" value={challengeForm.statement} onChange={(event) => setChallengeForm({ ...challengeForm, statement: event.target.value })} required rows={5} />
+              <label htmlFor="admin-challenge-status">État du défi</label>
+              <select id="admin-challenge-status" value={challengeForm.status ?? 'draft'} onChange={(event) => setChallengeForm({ ...challengeForm, status: event.target.value as AdminContentStatus })}>
+                <option value="draft">Brouillon</option>
+                <option value="published">Publié</option>
+                <option value="archived">Archivé</option>
+              </select>
               <label htmlFor="admin-challenge-difficulty">Difficulté (1–5)</label>
               <input id="admin-challenge-difficulty" type="number" min={1} max={5} value={challengeForm.difficulty} onChange={(event) => setChallengeForm({ ...challengeForm, difficulty: Number(event.target.value) })} required />
               <label htmlFor="admin-challenge-points">Points de base</label>
@@ -553,11 +616,13 @@ export function PhaseOne({
               <label htmlFor="admin-challenge-visible-tests">Tests visibles (tableau JSON)</label>
               <textarea id="admin-challenge-visible-tests" value={visibleTestsJson} onChange={(event) => setVisibleTestsJson(event.target.value)} rows={4} required />
               <label htmlFor="admin-challenge-hidden-tests">Tests cachés (tableau JSON)</label>
-              <textarea id="admin-challenge-hidden-tests" value={hiddenTestsJson} onChange={(event) => setHiddenTestsJson(event.target.value)} rows={4} required />
-              {editingChallengeId && !existingHiddenTestsAvailable && (
-                <p className="form-error" role="alert">L’API n’a pas fourni les tests cachés actuels. L’enregistrement est désactivé pour éviter de les remplacer par erreur.</p>
-              )}
-              <button className="button button--primary" type="submit" disabled={Boolean(editingChallengeId && !existingHiddenTestsAvailable)}>{editingChallengeId ? 'Enregistrer le défi' : 'Créer un défi'}</button>
+              <textarea id="admin-challenge-hidden-tests" value={hiddenTestsJson} onChange={(event) => setHiddenTestsJson(event.target.value)} rows={4} required={!editingChallengeId} aria-describedby="admin-hidden-tests-help" />
+              <p id="admin-hidden-tests-help" className="muted-copy">
+                {editingChallengeId
+                  ? 'Laissez vide pour conserver les tests cachés. Saisissez un tableau JSON pour les remplacer.'
+                  : 'La création requiert au moins un test caché.'}
+              </p>
+              <button className="button button--primary" type="submit">{editingChallengeId ? 'Enregistrer le défi' : 'Créer un défi'}</button>
               {editingChallengeId && <button className="button button--secondary" type="button" onClick={cancelChallengeEdit}>Annuler la modification</button>}
             </form>
             <ul className="admin-list">
@@ -565,8 +630,17 @@ export function PhaseOne({
                 <li key={challenge.id}>
                   {challenge.title}
                   <span>
+                    <span className="badge">{challenge.status ?? 'draft'}</span>
+                    <select
+                      aria-label={`État du défi ${challenge.title}`}
+                      value={challenge.status ?? 'draft'}
+                      onChange={(event) => void setChallengeStatus(challenge.id, event.target.value as AdminContentStatus)}
+                    >
+                      <option value="draft">Brouillon</option>
+                      <option value="published">Publié</option>
+                      <option value="archived">Archivé</option>
+                    </select>
                     <button className="text-button" type="button" onClick={() => editChallenge(challenge)}>Modifier</button>
-                    <button className="text-button" type="button" onClick={() => void archiveChallenge(challenge.id)}>Archiver</button>
                   </span>
                 </li>
               ))}

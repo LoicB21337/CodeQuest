@@ -156,6 +156,133 @@ describe('Phase 1 learner journey', () => {
     });
   });
 
+  it('updates challenge metadata without sending hidden tests when they are not replaced', async () => {
+    const adminChallenge = {
+      ...summary,
+      statement: 'Énoncé administrateur',
+      themeId: theme.id,
+      languages: ['javascript'],
+      limits: challenge.limits,
+      perfMax: 10,
+      optimalCpuMs: 100,
+      maxCpuMs: 1000,
+      visibleTests: [{ input: [1], expected: [1] }],
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/v1/admin/themes') return jsonResponse(200, { items: [theme] });
+      if (url === '/api/v1/admin/challenges') return jsonResponse(200, { items: [adminChallenge] });
+      if (url.endsWith('/admin/challenges/challenge-id') && init?.method === 'PATCH') {
+        return jsonResponse(200, adminChallenge);
+      }
+      return publicResponse(url);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<PhaseOne isAuthenticated permissions={['challenge:write']} permissionsLoaded />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Administration' }));
+    await screen.findByRole('heading', { name: 'Défis' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Modifier' })[1]!);
+    expect((screen.getByLabelText('Tests cachés (tableau JSON)') as HTMLTextAreaElement).value).toBe('');
+    fireEvent.change(screen.getByLabelText('Titre'), { target: { value: 'Tri amélioré' } });
+    fireEvent.change(screen.getByLabelText('Tests visibles (tableau JSON)'), {
+      target: { value: '[{"input":[2],"expected":[2]}]' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer le défi' }));
+    await screen.findByText('Le défi a été enregistré.');
+
+    const patch = fetchMock.mock.calls.find(([input], index) =>
+      String(input).endsWith('/admin/challenges/challenge-id') &&
+      (fetchMock.mock.calls[index]?.[1] as RequestInit | undefined)?.method === 'PATCH',
+    );
+    expect(patch).toBeTruthy();
+    const patchBody = JSON.parse(String((patch?.[1] as RequestInit).body));
+    expect(patchBody.title).toBe('Tri amélioré');
+    expect(patchBody.visibleTests).toEqual([{ input: [2], expected: [2] }]);
+    expect(Object.prototype.hasOwnProperty.call(patchBody, 'hiddenTests')).toBe(false);
+  });
+
+  it('publishes themes and challenges from their admin list controls', async () => {
+    let themeStatus = 'draft';
+    let challengeStatus = 'draft';
+    const adminChallenge = {
+      ...summary,
+      statement: 'Énoncé administrateur',
+      themeId: theme.id,
+      languages: ['javascript'],
+      limits: challenge.limits,
+      status: challengeStatus,
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/v1/admin/themes' && init?.method === 'GET') {
+        return jsonResponse(200, { items: [{ ...theme, status: themeStatus }] });
+      }
+      if (url.endsWith('/admin/themes/theme-id') && init?.method === 'PATCH') {
+        themeStatus = JSON.parse(String(init.body)).status;
+        return jsonResponse(200, { ...theme, status: themeStatus });
+      }
+      if (url === '/api/v1/admin/challenges' && init?.method === 'GET') {
+        return jsonResponse(200, { items: [{ ...adminChallenge, status: challengeStatus }] });
+      }
+      if (url.endsWith('/admin/challenges/challenge-id') && init?.method === 'PATCH') {
+        challengeStatus = JSON.parse(String(init.body)).status;
+        return jsonResponse(200, { ...adminChallenge, status: challengeStatus });
+      }
+      return publicResponse(url);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<PhaseOne isAuthenticated permissions={['challenge:write']} permissionsLoaded />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Administration' }));
+    fireEvent.change(await screen.findByRole('combobox', { name: 'État de la thématique Tableaux' }), {
+      target: { value: 'published' },
+    });
+    expect(await screen.findByText('L’état de la thématique a été mis à jour.')).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox', { name: 'État du défi Trier des nombres' }), {
+      target: { value: 'published' },
+    });
+    expect(await screen.findByText('L’état du défi a été mis à jour.')).toBeTruthy();
+
+    const patches = fetchMock.mock.calls.filter(([input], index) =>
+      (String(input).endsWith('/admin/themes/theme-id') ||
+        String(input).endsWith('/admin/challenges/challenge-id')) &&
+      (fetchMock.mock.calls[index]?.[1] as RequestInit | undefined)?.method === 'PATCH',
+    );
+    expect(patches).toHaveLength(2);
+    for (const [, options] of patches) {
+      expect(JSON.parse(String((options as RequestInit).body)).status).toBe('published');
+    }
+  });
+
+  it('requires at least one hidden test when creating a challenge', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/v1/admin/themes') return jsonResponse(200, { items: [theme] });
+      if (url === '/api/v1/admin/challenges') return jsonResponse(200, { items: [] });
+      return publicResponse(url);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<PhaseOne isAuthenticated permissions={['challenge:write']} permissionsLoaded />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Administration' }));
+    await screen.findByRole('heading', { name: 'Défis' });
+    fireEvent.change(screen.getByLabelText('Thématique'), { target: { value: theme.id } });
+    fireEvent.change(screen.getByLabelText('Titre'), { target: { value: 'Défi nouveau' } });
+    fireEvent.change(screen.getByLabelText('Identifiant URL'), { target: { value: 'defi-nouveau' } });
+    fireEvent.change(screen.getByLabelText('Énoncé'), { target: { value: 'Trier un tableau.' } });
+    fireEvent.change(screen.getByLabelText('Tests cachés (tableau JSON)'), { target: { value: '[]' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Créer un défi' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Ajoutez au moins un test caché avant de créer le défi.',
+    );
+    expect(fetchMock.mock.calls.some(([input], index) =>
+      String(input) === '/api/v1/admin/challenges' &&
+      (fetchMock.mock.calls[index]?.[1] as RequestInit | undefined)?.method === 'POST',
+    )).toBe(false);
+  });
+
   it('reports runner unavailability without inventing a score', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);

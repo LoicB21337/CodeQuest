@@ -134,7 +134,7 @@ describe('same-origin API client', () => {
     await api.updateTheme('theme-id', themeInput);
     await api.getAdminChallenges();
     await api.createChallenge(challengeInput);
-    await api.updateChallenge('challenge-id', challengeInput);
+    await api.updateChallenge('challenge-id', { title: 'Trier autrement' });
     await api.archiveChallenge('challenge-id');
 
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
@@ -152,7 +152,9 @@ describe('same-origin API client', () => {
       '/api/v1/admin/challenges/challenge-id',
     ]);
     expect(JSON.parse(String((fetchMock.mock.calls[6]?.[1] as RequestInit).body))).toEqual(themeInput);
-    expect(JSON.parse(String((fetchMock.mock.calls[10]?.[1] as RequestInit).body))).toEqual(challengeInput);
+    expect(JSON.parse(String((fetchMock.mock.calls[10]?.[1] as RequestInit).body))).toEqual({
+      title: 'Trier autrement',
+    });
     expect((fetchMock.mock.calls[11]?.[1] as RequestInit).method).toBe('DELETE');
   });
 });
